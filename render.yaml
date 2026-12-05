@@ -1,0 +1,39 @@
+# Render "Blueprint" for the Lisan backend.
+# Deploying via dashboard? Same values, typed by hand:
+#   New Web Service -> root directory: backend
+#   Build command:  npm install
+#   Start command:  npm start
+services:
+  - type: web
+    name: lisan-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      # Values set in the Render dashboard (secret files are not in git):
+      - key: APP_KEY
+        sync: false
+      - key: LISAN_ILMU_API_KEY
+        sync: false
+      - key: LISAN_GROQ_API_KEY
+        sync: false
+      # Defaults (same as .env.example):
+      - key: LISAN_ILMU_BASE_URL
+        value: https://api.ilmu.ai/v1
+      - key: LISAN_ILMU_CHAT_FAST
+        value: ilmu-mini-v3.3
+      - key: LISAN_ILMU_CHAT_MARK
+        value: ilmu-v3.1
+      - key: LISAN_ILMU_ASR
+        value: ilmu-asr-v4.2
+      - key: LISAN_ILMU_TTS
+        value: ilmu-tts-v2.1
+      - key: LISAN_GROQ_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: LISAN_GROQ_WHISPER
+        value: whisper-large-v3-turbo
+      - key: LISAN_GROQ_CHAT_FALLBACK
+        value: openai/gpt-oss-20b
