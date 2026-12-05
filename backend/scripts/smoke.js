@@ -3,7 +3,7 @@
  *
  * Prerequisites:
  *   - .env with real keys in backend/ (or env vars set)
- *   - a sample recording at backend/samples/sample.m4a (gitignored)
+ *   - a sample recording at backend/samples/sample.wav (gitignored)
  *
  * Usage: node scripts/smoke.js [baseUrl]   (default http://localhost:3000)
  */
