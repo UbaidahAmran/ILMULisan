@@ -17,6 +17,19 @@ class Api {
         'Content-Type': 'application/json',
       };
 
+  /// Turn a non-200 response into an exception that carries the backend's
+  /// {"error": "..."} message, so the UI can show *why* it failed.
+  static Exception _apiError(String what, http.BaseResponse res, String body) {
+    String detail = '';
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic> && decoded['error'] is String) {
+        detail = decoded['error'] as String;
+      }
+    } catch (_) {}
+    return Exception('$what failed (${res.statusCode})${detail.isEmpty ? '' : ': $detail'}');
+  }
+
   /// GET /health: connectivity warm-up. Throws on failure so the caller can
   /// show "can't reach the server" before the test starts.
   static Future<void> warmUp() async {
@@ -40,7 +53,7 @@ class Api {
     final res = await req.send().timeout(_timeout);
     final body = await res.stream.bytesToString();
     if (res.statusCode != 200) {
-      throw Exception('transcribe failed (${res.statusCode})');
+      throw _apiError('transcribe', res, body);
     }
     return TranscribeResult.fromJson(jsonDecode(body));
   }
@@ -65,7 +78,7 @@ class Api {
         )
         .timeout(_timeout);
     if (res.statusCode != 200) {
-      throw Exception('turn failed (${res.statusCode})');
+      throw _apiError('turn', res, res.body);
     }
     final body = jsonDecode(res.body);
     return body['text'] as String;
@@ -81,7 +94,7 @@ class Api {
         )
         .timeout(_timeout);
     if (res.statusCode != 200) {
-      throw Exception('tts failed (${res.statusCode})');
+      throw _apiError('tts', res, res.body);
     }
     return res.bodyBytes;
   }

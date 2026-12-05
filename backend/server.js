@@ -140,15 +140,31 @@ api.post('/turn', async (req, res, next) => {
 });
 
 // Student audio → transcript (+ word timestamps for fluency metrics).
+// Multer's field name is "audio" — the app must send multipart field "audio".
 api.post('/transcribe', (req, res, next) => {
   audioUpload.single('audio')(req, res, (err) => {
     if (err) {
-      err.status = err instanceof multer.MulterError ? 400 : 400;
+      // 400 from multer (wrong field name, >5MB, >1 file): log why for
+      // debugging, keep the message for the client (it's not sensitive).
+      console.error(
+        `[POST /api/transcribe] multer rejected: ${err.message}; received fields:`,
+        Object.keys(req.body ?? {})
+      );
+      err.status = 400;
       return next(err);
     }
     handleTranscribe(req, res, next).catch(next);
   });
 });
+
+// Diagnostic line for 4xx rejections: what arrived, never the audio itself.
+function logTranscribe4xx(file, reason) {
+  console.error(
+    `[POST /api/transcribe] 4xx: ${reason}; received field "${file.fieldname}", ` +
+      `mimetype "${file.mimetype}", originalname "${file.originalname}", ` +
+      `size ${file.size} bytes`
+  );
+}
 
 async function handleTranscribe(req, res, next) {
   try {
@@ -156,13 +172,24 @@ async function handleTranscribe(req, res, next) {
     if (!file) {
       bad('multipart field "audio" (m4a) is required');
     }
-    if (file.mimetype && !/^audio\//.test(file.mimetype) && !/^video\/mp4$/.test(file.mimetype)) {
+    // Android recorders often report application/octet-stream or audio/mp4
+    // rather than audio/m4a — the client mimetype is a hint, not a gate;
+    // the ASR providers sniff the actual bytes.
+    const allowedMime = [
+      /^audio\//,
+      /^video\/mp4$/,
+      /^application\/octet-stream$/,
+      /^application\/mp4$/,
+      /^video\/quicktime$/,
+    ];
+    if (file.mimetype && !allowedMime.some((re) => re.test(file.mimetype))) {
+      logTranscribe4xx(file, `rejected mimetype ${file.mimetype}`);
       bad('file must be audio');
     }
-    // Keep the .m4a extension: providers infer the codec from it.
-    const filename = file.originalname?.endsWith('.m4a')
-      ? file.originalname
-      : `${file.originalname || 'audio'}.m4a`.replace(/\.[^.]+$/, '.m4a');
+    // Always forward a .m4a filename: providers infer the codec from the
+    // extension, and Android's temp path may not carry it.
+    const safeName = (file.originalname || 'audio').replace(/[^\w.\- ]+/g, '_');
+    const filename = safeName.toLowerCase().endsWith('.m4a') ? safeName : `${safeName}.m4a`;
 
     const [ilmuResult, groqResult] = await Promise.allSettled([
       ilmuService.asr(file.buffer, filename),
