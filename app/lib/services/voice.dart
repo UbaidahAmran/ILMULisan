@@ -1,0 +1,95 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+
+import 'api.dart';
+
+/// Recording and playback.
+///
+/// Privacy: answer recordings live only in the temp dir and are deleted
+/// immediately after upload — nothing about a student stays on the phone
+/// or the server.
+class Voice {
+  final AudioRecorder _recorder = AudioRecorder();
+  final AudioPlayer _player = AudioPlayer();
+  final FlutterTts _phoneTts = FlutterTts();
+
+  /// Speak `text` as the examiner (voice_2) or Aina (voice_4) via /api/tts and
+  /// await completion. Falls back to phone TTS (en-GB) if the call fails or
+  /// takes more than 8s — the test must never get stuck waiting on audio.
+  Future<void> say(String text, String speaker) async {
+    try {
+      final bytes = await Api.tts(text, speaker).timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => throw TimeoutException('tts timed out'),
+      );
+      // Play from a temp file; deleted after playback.
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/lisan_tts.mp3');
+      await file.writeAsBytes(bytes);
+      try {
+        await _player.setFilePath(file.path);
+        await _player.play();
+        await _player.playerStateStream
+            .firstWhere((s) => s.processingState == ProcessingState.completed)
+            .timeout(const Duration(seconds: 60));
+      } finally {
+        await _player.stop();
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+      return;
+    } catch (e) {
+      // fall through to phone TTS
+    }
+    await _phoneSay(text, speaker);
+  }
+
+  Future<void> _phoneSay(String text, String speaker) async {
+    await _phoneTts.setLanguage('en-GB');
+    await _phoneTts.setPitch(speaker == 'partner' ? 1.25 : 0.95);
+    await _phoneTts.setSpeechRate(0.5);
+    await _phoneTts.awaitSpeakCompletion(true);
+    await _phoneTts.speak(text);
+  }
+
+  /// Start recording an answer: AAC-LC m4a, 16 kHz mono, 64 kbps, temp dir.
+  /// Returns the file path of the recording.
+  Future<String> startAnswerRecording() async {
+    final dir = await getTemporaryDirectory();
+    final path =
+        '${dir.path}/lisan_answer_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    final ok = await _recorder.hasPermission();
+    if (!ok) {
+      throw Exception('microphone permission denied');
+    }
+    await _recorder.start(
+      const RecordConfig(
+        encoder: AudioEncoder.aacLc,
+        sampleRate: 16000,
+        numChannels: 1,
+        bitRate: 64000,
+      ),
+      path: path,
+    );
+    return path;
+  }
+
+  /// Stop recording, upload, then delete the local file. Returns the
+  /// transcript (and fluency) — never the audio.
+  Future<TranscribeResult> stopAndTranscribe(String path) async {
+    await _recorder.stop();
+    try {
+      return await Api.transcribe(path);
+    } finally {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+    }
+  }
+}
