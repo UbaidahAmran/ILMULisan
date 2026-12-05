@@ -164,6 +164,9 @@ class ExamController extends ChangeNotifier {
     await _sayInterlocutor(_p3TimeUp);
   }
 
+  /// True once the whole test has ended — the UI then offers the report.
+  bool get isFinished => phase == 'finished';
+
   // =================================================================
   // Student answer intake: voice or typed.
   // =================================================================

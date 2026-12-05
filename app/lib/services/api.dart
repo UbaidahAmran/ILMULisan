@@ -130,23 +130,26 @@ class Api {
     return DexDecision.fromJson(jsonDecode(res.body));
   }
 
-  /// POST /api/mark: full-test marking (backend route lands in a later prompt).
-  static Future<Map<String, dynamic>> mark({
-    Map<String, dynamic>? context,
+  /// POST /api/mark/assessor: Encik Hafiz's analytic bands.
+  static Future<Map<String, dynamic>> markAssessor({
     required List<Map<String, dynamic>> history,
-  }) async {
+  }) => _mark('/mark/assessor', history);
+
+  /// POST /api/mark/interlocutor: Puan Rohana's overall band.
+  static Future<Map<String, dynamic>> markInterlocutor({
+    required List<Map<String, dynamic>> history,
+  }) => _mark('/mark/interlocutor', history);
+
+  static Future<Map<String, dynamic>> _mark(String path, List<Map<String, dynamic>> history) async {
     final res = await http
         .post(
-          Uri.parse('$baseUrl/api/mark'),
+          Uri.parse('$baseUrl/api$path'),
           headers: _headers,
-          body: jsonEncode({
-            if (context != null) 'context': context,
-            'history': history,
-          }),
+          body: jsonEncode({'history': history}),
         )
         .timeout(_timeout);
     if (res.statusCode != 200) {
-      throw Exception('mark failed (${res.statusCode})');
+      throw _apiError('mark', res, res.body);
     }
     return jsonDecode(res.body) as Map<String, dynamic>;
   }

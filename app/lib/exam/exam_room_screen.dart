@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../content/test_builder.dart';
 import '../services/voice.dart';
 import 'exam_controller.dart';
+import 'report_screen.dart';
 
 /// Start screen: pick Aina's personality, optionally silent mode, then
 /// enter the exam room.
@@ -179,6 +180,16 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
         if (c.part == 3) _mindMap(c),
         Expanded(child: _transcriptView(c)),
         if (c.phase == 'awaiting_answer') _answerControls(c),
+        if (c.isFinished)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: FilledButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => ReportScreen(controller: c)),
+              ),
+              child: const Text('See your report'),
+            ),
+          ),
       ],
     );
   }
