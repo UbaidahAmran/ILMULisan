@@ -1,0 +1,14 @@
+# secrets
+.env
+*.jks
+key.properties
+
+# dependencies
+node_modules/
+
+# build output
+build/
+dist/
+
+# local test recordings (may contain student voices)
+backend/samples/

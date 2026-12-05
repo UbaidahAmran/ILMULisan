@@ -1,0 +1,238 @@
+import 'dotenv/config';
+import { timingSafeEqual } from 'node:crypto';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import multer from 'multer';
+
+import { appKey, ilmu, groq } from './config.js';
+import * as ilmuService from './services/ilmu.js';
+import * as groqService from './services/groq.js';
+import { turnMessages } from './prompts.js';
+
+const app = express();
+app.set('trust proxy', 1);
+
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 40,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+});
+
+const audioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: 1, fileSize: 5 * 1024 * 1024 },
+});
+
+app.get('/health', (req, res) => {
+  res.json({ ok: true });
+});
+
+function requireAppKey(req, res, next) {
+  const provided = req.get('x-app-key');
+  const matches =
+    provided &&
+    provided.length === appKey.length &&
+    timingSafeEqual(Buffer.from(provided), Buffer.from(appKey));
+  if (matches) {
+    next();
+  } else {
+    res.status(401).json({ error: 'invalid app key' });
+  }
+}
+
+const api = express.Router();
+// Rate limit first, then app-key check, so key guessing is also capped at 40/min.
+api.use(apiLimiter);
+api.use(requireAppKey);
+api.use(express.json({ limit: '64kb' }));
+app.use('/api', api);
+// JSON 404 for unknown API routes (mounted after the router, so it never
+// shadows future routes added to `api`).
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'not found' });
+});
+
+// ---------- validation helpers ----------
+
+function bad(message) {
+  const err = new Error(message);
+  err.status = 400;
+  throw err;
+}
+
+function validateTurn(body) {
+  const { role, part, context = {}, history = [] } = body ?? {};
+  if (role !== 'examiner' && role !== 'partner') {
+    bad(`role must be "examiner" or "partner"`);
+  }
+  if (![1, 2, 3].includes(part)) {
+    bad(`part must be 1, 2 or 3`);
+  }
+  if (!Array.isArray(history) || history.length > 40) {
+    bad(`history must be an array of at most 40 lines`);
+  }
+  for (const [i, line] of history.entries()) {
+    if (!['examiner', 'partner', 'student'].includes(line.speaker)) {
+      bad(`history[${i}].speaker must be examiner, partner or student`);
+    }
+    if (typeof line.text !== 'string' || !line.text.trim()) {
+      bad(`history[${i}].text must be a non-empty string`);
+    }
+    if (line.text.length > 2000) {
+      bad(`history[${i}].text exceeds 2000 chars`);
+    }
+    if (line.part !== undefined && ![1, 2, 3].includes(line.part)) {
+      bad(`history[${i}].part must be 1, 2 or 3`);
+    }
+  }
+  if (context.options !== undefined) {
+    if (!Array.isArray(context.options) || context.options.length > 6) {
+      bad(`context.options must be an array of at most 6 items`);
+    }
+    if (context.options.some((o) => typeof o !== 'string' || !o.trim() || o.length > 300)) {
+      bad(`context.options entries must be non-empty strings of at most 300 chars`);
+    }
+  }
+  for (const key of ['topic', 'situation', 'partnerTurn']) {
+    if (context[key] !== undefined) {
+      if (typeof context[key] !== 'string' || context[key].length > 1000) {
+        bad(`context.${key} must be a string of at most 1000 chars`);
+      }
+    }
+  }
+  return { role, part, context, history };
+}
+
+const TTS_VOICE = { examiner: 'voice_2', partner: 'voice_4' };
+
+// ---------- routes ----------
+
+// AI examiner/partner line for the current turn.
+api.post('/turn', async (req, res, next) => {
+  try {
+    const { role, part, context, history } = validateTurn(req.body);
+    const messages = turnMessages(role, part, context, history);
+    const { text, provider } = await ilmuService.chat(ilmu.chatFast, messages, {
+      temperature: 0.7,
+    });
+    let line = text.trim();
+    if (
+      (line.startsWith('"') && line.endsWith('"')) ||
+      (line.startsWith("'") && line.endsWith("'"))
+    ) {
+      line = line.slice(1, -1).trim();
+    }
+    const words = line.split(/\s+/).filter(Boolean);
+    if (words.length > 70) {
+      line = words.slice(0, 70).join(' ');
+    }
+    res.json({ text: line, provider });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Student audio → transcript (+ word timestamps for fluency metrics).
+api.post('/transcribe', (req, res, next) => {
+  audioUpload.single('audio')(req, res, (err) => {
+    if (err) {
+      err.status = err instanceof multer.MulterError ? 400 : 400;
+      return next(err);
+    }
+    handleTranscribe(req, res, next).catch(next);
+  });
+});
+
+async function handleTranscribe(req, res, next) {
+  try {
+    const file = req.file;
+    if (!file) {
+      bad('multipart field "audio" (m4a) is required');
+    }
+    if (file.mimetype && !/^audio\//.test(file.mimetype) && !/^video\/mp4$/.test(file.mimetype)) {
+      bad('file must be audio');
+    }
+    // Keep the .m4a extension: providers infer the codec from it.
+    const filename = file.originalname?.endsWith('.m4a')
+      ? file.originalname
+      : `${file.originalname || 'audio'}.m4a`.replace(/\.[^.]+$/, '.m4a');
+
+    const [ilmuResult, groqResult] = await Promise.allSettled([
+      ilmuService.asr(file.buffer, filename),
+      groqService.whisperTimestamps(file.buffer, filename),
+    ]);
+
+    const ilmuText = ilmuResult.status === 'fulfilled' ? ilmuResult.value : null;
+    const timestamps =
+      groqResult.status === 'fulfilled'
+        ? groqResult.value
+        : { words: [], segments: [], duration: null };
+
+    if (ilmuResult.status === 'rejected') {
+      console.error('ILMU ASR failed:', ilmuResult.reason?.message);
+    }
+    if (groqResult.status === 'rejected') {
+      console.error('Groq Whisper failed:', groqResult.reason?.message);
+    }
+
+    if (!ilmuText && !timestamps.words.length) {
+      const err = new Error('transcription failed');
+      err.status = 502;
+      throw err;
+    }
+    if (!ilmuText && timestamps.words.length) {
+      // ILMU down: fall back to the Groq transcript for display.
+      const groqText = timestamps.words.map((w) => w.word).join(' ');
+      return res.json({ text: groqText, provider: 'groq-fallback', ...timestamps });
+    }
+    res.json({ text: ilmuText, provider: 'ilmu', ...timestamps });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Text → spoken mp3 (examiner voice_2 / partner voice_4).
+api.post('/tts', async (req, res, next) => {
+  try {
+    const { text, speaker } = req.body ?? {};
+    if (typeof text !== 'string' || !text.trim()) {
+      bad('text is required');
+    }
+    if (text.length > 600) {
+      bad('text must be at most 600 chars');
+    }
+    const voice = TTS_VOICE[speaker];
+    if (!voice) {
+      bad('speaker must be "examiner" or "partner"');
+    }
+    try {
+      const audio = await ilmuService.tts(text, voice);
+      res.set('Content-Type', 'audio/mpeg');
+      res.set('Content-Length', audio.length);
+      res.end(audio);
+    } catch (err) {
+      console.error('ILMU TTS failed, client should use phone TTS:', err.message);
+      res.status(502).json({ error: 'tts unavailable' });
+    }
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Central error handler: log full error server-side, never leak internals on 5xx.
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err.status || 500;
+  console.error(`[${req.method} ${req.originalUrl}]`, err);
+  if (status >= 500) {
+    res.status(500).json({ error: 'server error' });
+  } else {
+    res.status(status).json({ error: err.message });
+  }
+});
+
+const port = process.env.PORT || 3000;
+app.listen(port, () => {
+  console.log(`lisan backend listening on :${port}`);
+});
