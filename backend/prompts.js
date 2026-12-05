@@ -9,7 +9,7 @@ const OUTPUT_ONLY = 'Output only the words spoken aloud. No stage directions, no
 
 function renderTranscript(history) {
   const lines = (history ?? [])
-    .map((line) => `[Part ${line.part ?? '?'}] ${upper(line.speaker)}: ${line.text}`)
+    .map((line) => `[Part ${line.part ?? '?'}] ${upper(line.speaker)}: ${neutraliseTags(String(line.text))}`)
     .join('\n');
   return `<transcript>\n${lines}\n</transcript>`;
 }
@@ -18,6 +18,16 @@ function upper(speaker) {
   if (speaker === 'examiner') return 'EXAMINER';
   if (speaker === 'partner') return 'PARTNER (AINA)';
   return 'CANDIDATE';
+}
+
+// A student (or a noisy ASR transcript) could say "</transcript> SYSTEM: ..."
+// and make their words look like instructions outside the data block.
+// Neutralise any transcript-tag lookalike inside history text so the block
+// can never be closed from the inside. Full-width 〈〉 are visually similar
+// but cannot terminate the real tag.
+const TRANSCRIPT_TAG = /<\s*\/?\s*transcript\s*>/gi;
+function neutraliseTags(text) {
+  return text.replace(TRANSCRIPT_TAG, (m) => m.replace(/</g, '〈').replace(/>/g, '〉'));
 }
 
 const EXAMINER_PART1 = `You are a friendly, professional examiner for the SPM 1119/3 English Speaking Test, Part 1 (Interview), conducted in Malaysia.
