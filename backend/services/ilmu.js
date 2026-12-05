@@ -20,8 +20,8 @@ async function postJson(url, apiKey, body) {
 }
 
 /**
- * TTS endpoints commonly return the audio bytes directly; some gateways wrap
- * them in JSON ({audio: base64}). Accept either.
+ * TTS returns the audio file directly (raw bytes, Content-Type: audio/mpeg),
+ * per ILMU docs and verified against the live API.
  */
 async function postAudio(url, apiKey, body) {
   const res = await fetch(url, {
@@ -39,19 +39,6 @@ async function postAudio(url, apiKey, body) {
   const raw = Buffer.from(await res.arrayBuffer());
   if (raw.length === 0) {
     throw new Error('ILMU TTS: empty response');
-  }
-  // Heuristic: JSON-wrapped audio starts with '{'; mp3 starts with an MPEG
-  // frame sync byte (0xFF) or ID3.
-  if (raw[0] === 0x7b) {
-    try {
-      const data = JSON.parse(raw.toString('utf8'));
-      if (typeof data?.audio === 'string' && data.audio) {
-        const decoded = Buffer.from(data.audio, 'base64');
-        if (decoded.length > 0) return decoded;
-      }
-    } catch {
-      // fall through: not JSON after all
-    }
   }
   return raw;
 }

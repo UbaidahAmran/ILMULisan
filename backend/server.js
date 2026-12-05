@@ -94,11 +94,16 @@ function validateTurn(body) {
       bad(`context.options entries must be non-empty strings of at most 300 chars`);
     }
   }
-  for (const key of ['topic', 'situation', 'partnerTurn']) {
+  for (const key of ['topic', 'situation']) {
     if (context[key] !== undefined) {
       if (typeof context[key] !== 'string' || context[key].length > 1000) {
         bad(`context.${key} must be a string of at most 1000 chars`);
       }
+    }
+  }
+  if (context.partnerTurn !== undefined) {
+    if (typeof context.partnerTurn !== 'number' || !Number.isInteger(context.partnerTurn) || context.partnerTurn < 1 || context.partnerTurn > 10) {
+      bad(`context.partnerTurn must be an integer 1-10`);
     }
   }
   return { role, part, context, history };
