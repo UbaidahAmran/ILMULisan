@@ -80,6 +80,9 @@ passed += await call('POST /api/transcribe', async () => {
     provider: data.provider,
     words: data.words?.length ?? 0,
     duration: data.duration,
+    fluency: data.fluency
+      ? `${data.fluency.wordsPerMinute} wpm (${data.fluency.wordsPerMinuteLabel}), ${data.fluency.longPausesCount} long pauses, ${data.fluency.fillers} fillers`
+      : null,
   };
 });
 

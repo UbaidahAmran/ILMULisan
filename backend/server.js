@@ -8,6 +8,7 @@ import { appKey, ilmu, groq } from './config.js';
 import * as ilmuService from './services/ilmu.js';
 import * as groqService from './services/groq.js';
 import { turnMessages } from './prompts.js';
+import { computeFluency } from './fluency.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -169,10 +170,10 @@ async function handleTranscribe(req, res, next) {
     ]);
 
     const ilmuText = ilmuResult.status === 'fulfilled' ? ilmuResult.value : null;
-    const timestamps =
-      groqResult.status === 'fulfilled'
-        ? groqResult.value
-        : { words: [], segments: [], duration: null };
+    const groqOk = groqResult.status === 'fulfilled';
+    const timestamps = groqOk
+      ? groqResult.value
+      : { words: [], segments: [], duration: null };
 
     if (ilmuResult.status === 'rejected') {
       console.error('ILMU ASR failed:', ilmuResult.reason?.message);
@@ -181,17 +182,30 @@ async function handleTranscribe(req, res, next) {
       console.error('Groq Whisper failed:', groqResult.reason?.message);
     }
 
-    if (!ilmuText && !timestamps.words.length) {
+    if (!ilmuText && !groqOk) {
       const err = new Error('transcription failed');
       err.status = 502;
       throw err;
     }
-    if (!ilmuText && timestamps.words.length) {
-      // ILMU down: fall back to the Groq transcript for display.
-      const groqText = timestamps.words.map((w) => w.word).join(' ');
-      return res.json({ text: groqText, provider: 'groq-fallback', ...timestamps });
-    }
-    res.json({ text: ilmuText, provider: 'ilmu', ...timestamps });
+
+    // Fillers are counted in whichever transcript the user sees, so the
+    // metric matches what they're reading on screen.
+    const shownText = ilmuText ?? timestamps.words.map((w) => w.word).join(' ');
+    const fluency = computeFluency({
+      words: timestamps.words,
+      segments: timestamps.segments,
+      duration: timestamps.duration,
+      text: shownText,
+    });
+
+    res.json({
+      text: shownText,
+      provider: ilmuText ? 'ilmu' : 'groq-fallback',
+      words: timestamps.words,
+      segments: timestamps.segments,
+      duration: timestamps.duration,
+      fluency,
+    });
   } catch (err) {
     next(err);
   }
