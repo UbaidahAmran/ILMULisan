@@ -58,9 +58,9 @@ class Api {
     return TranscribeResult.fromJson(jsonDecode(body));
   }
 
-  /// POST /api/turn: the examiner's or Aina's next line.
+  /// POST /api/turn: Puan Rohana's or Aina's next line.
   static Future<String> turn({
-    required String role,
+    required String role, // interlocutor | partner
     required int part,
     Map<String, dynamic>? context,
     List<Map<String, dynamic>>? history,
@@ -99,6 +99,37 @@ class Api {
     return res.bodyBytes;
   }
 
+  /// POST /api/dex/decide: Director Dex's next-exam-action decision.
+  static Future<DexDecision> dexDecide({
+    required int part,
+    required String lastAnswer,
+    required int wordCount,
+    required double secondsLeft,
+    required int followUpsUsed,
+    String partnerPersonality = 'average',
+    List<Map<String, dynamic>>? history,
+  }) async {
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/api/dex/decide'),
+          headers: _headers,
+          body: jsonEncode({
+            'part': part,
+            'lastAnswer': lastAnswer,
+            'wordCount': wordCount,
+            'secondsLeft': secondsLeft,
+            'followUpsUsed': followUpsUsed,
+            'partnerPersonality': partnerPersonality,
+            'history': history ?? [],
+          }),
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw _apiError('dex', res, res.body);
+    }
+    return DexDecision.fromJson(jsonDecode(res.body));
+  }
+
   /// POST /api/mark: full-test marking (backend route lands in a later prompt).
   static Future<Map<String, dynamic>> mark({
     Map<String, dynamic>? context,
@@ -121,6 +152,20 @@ class Api {
   }
 }
 
+class DexDecision {
+  final String action; // follow_up | ask_more | steer_partner | move_on
+  final String reason;
+  final String source; // rule | ai | guardrail
+
+  const DexDecision({required this.action, required this.reason, required this.source});
+
+  factory DexDecision.fromJson(Map<String, dynamic> json) => DexDecision(
+        action: json['action'] as String,
+        reason: json['reason'] as String,
+        source: json['source'] as String,
+      );
+}
+
 class TranscribeResult {
   final String text;
   final String provider;
@@ -141,6 +186,7 @@ class TranscribeResult {
 class Fluency {
   final int? wordsPerMinute;
   final String? wordsPerMinuteLabel;
+  final double? speechSeconds;
   final int longPausesCount;
   final String? longPausesLabel;
   final int fillers;
@@ -150,6 +196,7 @@ class Fluency {
   const Fluency({
     this.wordsPerMinute,
     this.wordsPerMinuteLabel,
+    this.speechSeconds,
     required this.longPausesCount,
     this.longPausesLabel,
     required this.fillers,
@@ -158,8 +205,9 @@ class Fluency {
   });
 
   factory Fluency.fromJson(Map<String, dynamic> json) => Fluency(
-        wordsPerMinute: json['wordsPerMinute'] as int?,
+        wordsPerMinute: (json['wordsPerMinute'] as num?)?.toInt(),
         wordsPerMinuteLabel: json['wordsPerMinuteLabel'] as String?,
+        speechSeconds: (json['speechSeconds'] as num?)?.toDouble(),
         longPausesCount: (json['longPausesCount'] as num?)?.toInt() ?? 0,
         longPausesLabel: json['longPausesLabel'] as String?,
         fillers: (json['fillers'] as num?)?.toInt() ?? 0,

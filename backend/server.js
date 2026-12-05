@@ -7,7 +7,7 @@ import multer from 'multer';
 import { appKey, ilmu, groq } from './config.js';
 import * as ilmuService from './services/ilmu.js';
 import * as groqService from './services/groq.js';
-import { turnMessages } from './prompts.js';
+import { turnMessages, dexMessages, actionAllowedInPart } from './prompts.js';
 import { computeFluency } from './fluency.js';
 
 const app = express();
@@ -64,8 +64,9 @@ function bad(message) {
 
 function validateTurn(body) {
   const { role, part, context = {}, history = [] } = body ?? {};
-  if (role !== 'examiner' && role !== 'partner') {
-    bad(`role must be "examiner" or "partner"`);
+  const normRole = role === 'examiner' ? 'interlocutor' : role;
+  if (normRole !== 'interlocutor' && normRole !== 'partner') {
+    bad(`role must be "interlocutor" or "partner"`);
   }
   if (![1, 2, 3].includes(part)) {
     bad(`part must be 1, 2 or 3`);
@@ -74,8 +75,8 @@ function validateTurn(body) {
     bad(`history must be an array of at most 40 lines`);
   }
   for (const [i, line] of history.entries()) {
-    if (!['examiner', 'partner', 'student'].includes(line.speaker)) {
-      bad(`history[${i}].speaker must be examiner, partner or student`);
+    if (!['interlocutor', 'examiner', 'partner', 'student'].includes(line.speaker)) {
+      bad(`history[${i}].speaker must be interlocutor, partner or student`);
     }
     if (typeof line.text !== 'string' || !line.text.trim()) {
       bad(`history[${i}].text must be a non-empty string`);
@@ -107,7 +108,17 @@ function validateTurn(body) {
       bad(`context.partnerTurn must be an integer 1-10`);
     }
   }
-  return { role, part, context, history };
+  for (const key of ['personality', 'cue']) {
+    if (context[key] !== undefined) {
+      if (typeof context[key] !== 'string' || context[key].length > 300) {
+        bad(`context.${key} must be a string of at most 300 chars`);
+      }
+    }
+  }
+  if (context.personality !== undefined && !['chatty', 'average', 'shy'].includes(context.personality)) {
+    bad(`context.personality must be chatty, average or shy`);
+  }
+  return { role: normRole, part, context, history };
 }
 
 // Voices: Puan Rohana (interlocutor) voice_1, Aina (partner) voice_4,
@@ -116,7 +127,7 @@ const TTS_VOICE = { interlocutor: 'voice_1', partner: 'voice_4', coach: 'voice_3
 
 // ---------- routes ----------
 
-// AI examiner/partner line for the current turn.
+// Puan Rohana's or Aina's next spoken line.
 api.post('/turn', async (req, res, next) => {
   try {
     const { role, part, context, history } = validateTurn(req.body);
@@ -136,6 +147,104 @@ api.post('/turn', async (req, res, next) => {
       line = words.slice(0, 70).join(' ');
     }
     res.json({ text: line, provider });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Director Dex's next-exam-action decision. Rules first; AI only for the
+// hard calls; guardrail default keeps the exam moving if anything fails.
+api.post('/dex/decide', async (req, res, next) => {
+  try {
+    const {
+      part,
+      lastAnswer = '',
+      wordCount = 0,
+      secondsLeft = 999,
+      followUpsUsed = 0,
+      partnerPersonality = 'average',
+      history = [],
+    } = req.body ?? {};
+
+    if (![1, 2, 3].includes(part)) {
+      bad('part must be 1, 2 or 3');
+    }
+    if (typeof lastAnswer !== 'string' || lastAnswer.length > 2000) {
+      bad('lastAnswer must be a string of at most 2000 chars');
+    }
+    if (typeof wordCount !== 'number' || !Number.isInteger(wordCount) || wordCount < 0) {
+      bad('wordCount must be a non-negative integer');
+    }
+    if (typeof secondsLeft !== 'number' || !Number.isFinite(secondsLeft)) {
+      bad('secondsLeft must be a number');
+    }
+    if (typeof followUpsUsed !== 'number' || !Number.isInteger(followUpsUsed) || followUpsUsed < 0) {
+      bad('followUpsUsed must be a non-negative integer');
+    }
+    if (!['chatty', 'average', 'shy'].includes(partnerPersonality)) {
+      bad('partnerPersonality must be chatty, average or shy');
+    }
+    if (!Array.isArray(history) || history.length > 40) {
+      bad('history must be an array of at most 40 lines');
+    }
+
+    const decision = (action, reason, source) => ({ action, reason, source });
+    const log = (d) =>
+      console.log(`[dex p${part}] ${d.action} (${d.source}): ${d.reason}`);
+
+    // 1. Rules first — fast, deterministic, logged as "rule".
+    if (secondsLeft < 15) {
+      const d = decision('move_on', `seconds left (${Math.round(secondsLeft)}) below 15`, 'rule');
+      log(d);
+      return res.json(d);
+    }
+    if (wordCount < 8) {
+      const d = decision('ask_more', `answer only ${wordCount} words (<8)`, 'rule');
+      log(d);
+      return res.json(d);
+    }
+    if (followUpsUsed >= 1) {
+      const d = decision('move_on', 'one follow-up already used on this question', 'rule');
+      log(d);
+      return res.json(d);
+    }
+
+    // 2. Hard call: AI with a 4s budget. Any failure, invalid choice or
+    //    timeout falls through to the guardrail default.
+    try {
+      const messages = dexMessages({
+        part,
+        lastAnswer,
+        wordCount,
+        secondsLeft,
+        followUpsUsed,
+        partnerPersonality,
+        history,
+      });
+      const aiCall = ilmuService.chat(ilmu.chatFast, messages, {
+        json: true,
+        temperature: 0.2,
+      });
+      const fourSeconds = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('AI decision exceeded 4s')), 4000)
+      );
+      const { text } = await Promise.race([aiCall, fourSeconds]);
+      const parsed = JSON.parse(text);
+      const action = String(parsed.action ?? '');
+      const reason = String(parsed.reason ?? 'no reason given').slice(0, 200);
+      if (actionAllowedInPart(action, part)) {
+        const d = decision(action, reason, 'ai');
+        log(d);
+        return res.json(d);
+      }
+      const d = decision('move_on', `AI chose "${action}" which is not allowed in part ${part}; guardrail applied`, 'guardrail');
+      log(d);
+      return res.json(d);
+    } catch (err) {
+      const d = decision('move_on', `AI decision failed (${err.message ?? 'error'}); guardrail applied`, 'guardrail');
+      log(d);
+      return res.json(d);
+    }
   } catch (err) {
     next(err);
   }

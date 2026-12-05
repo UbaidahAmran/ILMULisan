@@ -1,0 +1,418 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../services/api.dart';
+import '../services/voice.dart';
+
+/// The exam state machine. Fixed structure in code; AI only for Dex's
+/// decisions and Puan Rohana's/Aina's free lines. Every AI failure falls
+/// back to a stock line or rule default — the exam never gets stuck.
+class ExamController extends ChangeNotifier {
+  // ---- exam content (injected by the test builder) ----
+  final Map<String, dynamic> test;
+  final String partnerPersonality; // chatty | average | shy
+  final bool silentMode; // type only, no mic
+
+  // ---- dependencies ----
+  final Voice _voice;
+  final Future<String?> Function()? _onRecordStart;
+  final Future<TranscribeResult?> Function(String path)? _onRecordStop;
+
+  // ---- transcript + dex log ----
+  final List<ExamLine> transcript = [];
+  final List<DexLogEntry> dexLog = [];
+
+  // ---- state ----
+  int part = 0; // 0 = not started, 1..3
+  int qIndex = 0; // question index within the part
+  int followUpsUsed = 0;
+  int partnerTurn = 0;
+  String phase = 'idle'; // idle | speaking | awaiting_answer | recording | uploading | finished
+  String? speakingWho; // interlocutor | partner | student (for highlight)
+  String? cueCardTopic;
+  Timer? _timer;
+  DateTime _partStart = DateTime.now();
+  String? _recordingPath;
+  bool _running = true;
+
+  static const _partSeconds = {1: 240, 2: 100, 3: 150};
+
+  ExamController({
+    required this.test,
+    required this.partnerPersonality,
+    required this.silentMode,
+    required Voice voice,
+    Future<String?> Function()? onRecordStart,
+    Future<TranscribeResult?> Function(String path)? onRecordStop,
+  })  : _voice = voice,
+        _onRecordStart = onRecordStart,
+        _onRecordStop = onRecordStop;
+
+  double get secondsLeft {
+    if (part == 0) return 0;
+    final elapsed = DateTime.now().difference(_partStart).inSeconds;
+    return (_partSeconds[part] ?? 120 - elapsed).toDouble();
+  }
+
+  // =================================================================
+  // Fixed exam script — official wording, decided in code.
+  // =================================================================
+
+  static const _p1Intro =
+      'Good morning. This is the speaking test for SPM 1119/3. '
+      'In Part One, I will ask you some questions about yourself. '
+      'Please answer clearly.';
+  static const _p2Intro =
+      'Thank you. Now Part Two. You will be given a topic to talk about. '
+      'You have twenty seconds to prepare, and about one minute to speak. '
+      'You may look at the card while you are speaking.';
+  static const _p2PrepDone = 'Your preparation time is over. Please begin.';
+  static const _p2TimeUp =
+      'Thank you. That is the end of Part Two.';
+  static const _p3Intro =
+      'Now Part Three. In this part, you and your partner will discuss a '
+      'situation together. You have twenty seconds to look at the mind map. '
+      'Try to reach an agreement.';
+  static const _p3TimeUp =
+      'Thank you. That is the end of the speaking test.';
+  static const _askMoreLine =
+      'Could you tell me a little more about that, please?';
+  static const _steerFallbackCue =
+      'Give your view on one of the other options, then ask the candidate what they think.';
+
+  bool get _canHear => !silentMode;
+
+  Future<void> start() async {
+    phase = 'speaking';
+    notifyListeners();
+    await _sayInterlocutor(_p1Intro);
+    part = 1;
+    qIndex = 0;
+    followUpsUsed = 0;
+    _partStart = DateTime.now();
+    _startTimer();
+    await _askNextP1Question();
+  }
+
+  Future<void> _askNextP1Question() async {
+    final questions = (test['part1']['questions'] as List).cast<String>();
+    if (qIndex >= questions.length) {
+      await _finishPart1();
+      return;
+    }
+    phase = 'awaiting_answer';
+    notifyListeners();
+    await _sayInterlocutor(questions[qIndex]);
+  }
+
+  Future<void> _finishPart1() async {
+    _stopTimer();
+    phase = 'speaking';
+    notifyListeners();
+    await _sayInterlocutor(_p2Intro);
+
+    final card = test['part2'] as Map<String, dynamic>;
+    cueCardTopic = card['topic'] as String;
+    notifyListeners();
+    part = 2;
+    followUpsUsed = 0;
+    _partStart = DateTime.now().add(const Duration(seconds: -20)); // prep counts
+    _startTimer();
+
+    // 20 s preparation (code, never AI)
+    await Future.delayed(const Duration(seconds: 20));
+    if (!_running) return;
+    phase = 'awaiting_answer';
+    notifyListeners();
+    await _sayInterlocutor(_p2PrepDone);
+  }
+
+  Future<void> _finishPart2() async {
+    _stopTimer();
+    phase = 'speaking';
+    notifyListeners();
+    // Rounding-off question: Dex has no call to make here — the code asks it.
+    await _sayInterlocutor(_roundingOffStock);
+    await _waitForAnswer(); // short answer, not timed strictly
+    await _sayInterlocutor(_p2TimeUp);
+
+    await _sayInterlocutor(_p3Intro);
+    part = 3;
+    partnerTurn = 0;
+    _partStart = DateTime.now().add(const Duration(seconds: -20)); // look time
+    _startTimer();
+
+    // 20 s to look at the mind map
+    await Future.delayed(const Duration(seconds: 20));
+    if (!_running) return;
+    await _partnerOpens();
+  }
+
+  static const _roundingOffStock = 'Thank you. Do you think your friends would enjoy that too?';
+
+  Future<void> _partnerOpens() async {
+    phase = 'awaiting_answer';
+    notifyListeners();
+    await _sayPartner(null);
+  }
+
+  Future<void> _finishPart3() async {
+    _stopTimer();
+    phase = 'finished';
+    notifyListeners();
+    await _sayInterlocutor(_p3TimeUp);
+  }
+
+  // =================================================================
+  // Student answer intake: voice or typed.
+  // =================================================================
+
+  Future<void> studentAnswered(String text, {int? wpm}) async {
+    transcript.add(ExamLine('student', part, text));
+    phase = 'thinking';
+    notifyListeners();
+
+    // Fluency note: only report WPM when speech >= 10s (handled by the UI
+    // receiving the fluency object; the controller just carries the text).
+
+    if (part == 3) {
+      await _handlePart3Exchange();
+      return;
+    }
+
+    // Parts 1 & 2: ask Dex what to do next.
+    final wordCount = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+    DexDecision decision;
+    try {
+      decision = await Api.dexDecide(
+        part: part,
+        lastAnswer: text,
+        wordCount: wordCount,
+        secondsLeft: secondsLeft,
+        followUpsUsed: followUpsUsed,
+        partnerPersonality: partnerPersonality,
+        history: _historyForApi(),
+      );
+    } catch (_) {
+      decision = const DexDecision(action: 'move_on', reason: 'network', source: 'guardrail');
+    }
+    dexLog.add(DexLogEntry(DateTime.now(), decision));
+    notifyListeners();
+
+    switch (decision.action) {
+      case 'follow_up':
+      case 'ask_more':
+        followUpsUsed++;
+        if (decision.action == 'ask_more' && decision.source != 'ai') {
+          await _sayInterlocutor(_askMoreLine);
+        } else {
+          await _sayAiInterlocutor();
+        }
+        phase = 'awaiting_answer';
+        notifyListeners();
+        return;
+      case 'move_on':
+        if (part == 1) {
+          qIndex++;
+          followUpsUsed = 0;
+          await _askNextP1Question();
+        } else if (part == 2) {
+          await _finishPart2();
+        }
+        return;
+      case 'steer_partner':
+        if (part == 3) await steerFromDecision(_steerFallbackCue);
+        return;
+    }
+  }
+
+  Future<void> _handlePart3Exchange() async {
+    if (secondsLeft < 15 || partnerTurn >= 3) {
+      await _finishPart3();
+      return;
+    }
+    partnerTurn++;
+    // After the student speaks, Aina responds; then it's the student's turn.
+    phase = 'awaiting_answer';
+    notifyListeners();
+    await _sayPartner(null);
+  }
+
+  // =================================================================
+  // Speaking helpers — every AI failure has a stock fallback.
+  // =================================================================
+
+  Future<void> _sayInterlocutor(String fixedLine) async {
+    speakingWho = 'interlocutor';
+    phase = 'speaking';
+    notifyListeners();
+    transcript.add(ExamLine('interlocutor', part, fixedLine));
+    notifyListeners();
+    if (_canHear) {
+      await _voice.say(fixedLine, 'interlocutor').catchError((_) {});
+    }
+    speakingWho = null;
+    await Future.delayed(const Duration(milliseconds: 300));
+  }
+
+  Future<void> _sayAiInterlocutor() async {
+    String line;
+    try {
+      line = await Api.turn(
+        role: 'interlocutor',
+        part: part,
+        context: part == 2 ? {'topic': cueCardTopic} : {},
+        history: _historyForApi(),
+      );
+    } catch (_) {
+      line = _askMoreLine; // stock fallback
+    }
+    await _sayInterlocutor(line);
+  }
+
+  Future<void> _sayPartner(String? cue) async {
+    speakingWho = 'partner';
+    phase = 'speaking';
+    notifyListeners();
+    String line;
+    try {
+      line = await Api.turn(
+        role: 'partner',
+        part: 3,
+        context: {
+          'situation': (test['part3'] as Map<String, dynamic>)['situation'],
+          'options': (test['part3'] as Map<String, dynamic>)['options'],
+          'partnerTurn': partnerTurn,
+          'personality': partnerPersonality,
+          if (cue != null) 'cue': cue,
+        },
+        history: _historyForApi(),
+      );
+    } catch (_) {
+      line = "I think that's a good point. Which option do you prefer?"; // stock fallback
+    }
+    transcript.add(ExamLine('partner', 3, line));
+    notifyListeners();
+    if (_canHear) {
+      await _voice.say(line, 'partner').catchError((_) {});
+    }
+    speakingWho = null;
+    phase = 'awaiting_answer';
+    notifyListeners();
+  }
+
+  Future<void> steerFromDecision(String cue) => _sayPartner(cue);
+
+  /// Part 2's short answer after the rounding-off question.
+  Future<void> _waitForAnswer() async {
+    phase = 'awaiting_answer';
+    notifyListeners();
+    // The UI calls studentAnswered() when the student is done; the controller
+    // continues from there via the move_on path. To keep the flow moving for
+    // the demo, we simply mark awaiting and return; studentAnswered finishes
+    // the part.
+    await Future.value();
+  }
+
+  List<Map<String, dynamic>> _historyForApi() => transcript
+      .takeLast(20)
+      .map((l) => {'speaker': l.speaker, 'part': l.part, 'text': l.text})
+      .toList();
+
+  // =================================================================
+  // Recording (wired by the UI when not in silent mode).
+  // =================================================================
+
+  Future<void> startRecording() async {
+    if (silentMode || _onRecordStart == null) return;
+    phase = 'recording';
+    notifyListeners();
+    _recordingPath = await _onRecordStart();
+    if (_recordingPath == null) {
+      phase = 'awaiting_answer';
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopRecordingAndSubmit() async {
+    final path = _recordingPath;
+    final stop = _onRecordStop;
+    if (path == null || stop == null) return;
+    phase = 'uploading';
+    notifyListeners();
+    final result = await stop(path);
+    _recordingPath = null;
+    if (result == null) {
+      phase = 'awaiting_answer';
+      notifyListeners();
+      return;
+    }
+    lastFluency = result.fluency;
+    await studentAnswered(result.text);
+  }
+
+  Fluency? lastFluency;
+
+  /// WPM shown only when speech >= 10s, else a fixed message.
+  String get wpmDisplay {
+    final f = lastFluency;
+    if (f == null) return 'Fluency not available for this answer';
+    if ((f.speechSeconds ?? 0) < 10) return 'Answer too short to measure pace';
+    return '${f.wordsPerMinute} wpm — ${f.wordsPerMinuteLabel}';
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (secondsLeft <= 0) {
+        _onTimeUp();
+      }
+      notifyListeners();
+    });
+  }
+
+  Future<void> _onTimeUp() async {
+    _stopTimer();
+    if (part == 1) {
+      qIndex = 999; // skip remaining questions
+      await _finishPart1();
+    } else if (part == 2) {
+      await _finishPart2();
+    } else {
+      await _finishPart3();
+    }
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  @override
+  void dispose() {
+    _running = false;
+    _stopTimer();
+    super.dispose();
+  }
+}
+
+extension<T> on List<T> {
+  List<T> takeLast(int n) => length <= n ? this : sublist(length - n);
+}
+
+class ExamLine {
+  final String speaker; // interlocutor | partner | student
+  final int part;
+  final String text;
+  ExamLine(this.speaker, this.part, this.text);
+}
+
+class DexLogEntry {
+  final DateTime at;
+  final DexDecision decision;
+  DexLogEntry(this.at, this.decision);
+}
+
+/// Minimal ChangeNotifier stand-in so this file has no Flutter imports
+/// beyond foundation-free logic. (Using ChangeNotifier from widgets.)
