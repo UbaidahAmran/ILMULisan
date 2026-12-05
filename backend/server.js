@@ -110,7 +110,9 @@ function validateTurn(body) {
   return { role, part, context, history };
 }
 
-const TTS_VOICE = { examiner: 'voice_2', partner: 'voice_4' };
+// Voices: Puan Rohana (interlocutor) voice_1, Aina (partner) voice_4,
+// Coach Lis voice_3. Encik Hafiz and Dex are never heard.
+const TTS_VOICE = { interlocutor: 'voice_1', partner: 'voice_4', coach: 'voice_3' };
 
 // ---------- routes ----------
 
@@ -250,7 +252,7 @@ api.post('/tts', async (req, res, next) => {
     }
     const voice = TTS_VOICE[speaker];
     if (!voice) {
-      bad('speaker must be "examiner" or "partner"');
+      bad('speaker must be "interlocutor", "partner" or "coach"');
     }
     try {
       const audio = await ilmuService.tts(text, voice);

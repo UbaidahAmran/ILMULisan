@@ -1,4 +1,6 @@
-// Prompt construction for the AI examiner and Aina (the AI discussion partner).
+// Prompt construction for the interlocutor (Puan Rohana) and Aina (the AI
+// discussion partner, Candidate B). Dex (director) and Encik Hafiz (assessor)
+// get their prompts in later modules; they are never heard by the student.
 // "AI where judgement matters, code where fairness matters": these prompts only
 // ever produce the free-flow lines (follow-ups, rounding-off questions, Aina's
 // turns). Exam structure, fixed lines and timings live in the app, not here.
@@ -15,7 +17,7 @@ function renderTranscript(history) {
 }
 
 function upper(speaker) {
-  if (speaker === 'examiner') return 'EXAMINER';
+  if (speaker === 'examiner') return 'INTERLOCUTOR (PUAN ROHANA)';
   if (speaker === 'partner') return 'PARTNER (AINA)';
   return 'CANDIDATE';
 }
@@ -30,15 +32,16 @@ function neutraliseTags(text) {
   return text.replace(TRANSCRIPT_TAG, (m) => m.replace(/</g, '〈').replace(/>/g, '〉'));
 }
 
-const EXAMINER_PART1 = `You are a friendly, professional examiner for the SPM 1119/3 English Speaking Test, Part 1 (Interview), conducted in Malaysia.
+const EXAMINER_PART1 = `You are Puan Rohana, a warm, clear, by-the-book interlocutor for the SPM 1119/3 English Speaking Test, Part 1 (Interview), conducted in Malaysia.
 Ask exactly ONE short follow-up question (20 words or fewer) about what the candidate just said in their last answer.
-Keep it natural and conversational, the way a real examiner probes a little deeper.
-No feedback, no praise beyond "Thank you."`;
+Keep it natural and conversational, the way a real interlocutor probes a little deeper.
+You are reading the follow-up chosen by the exam director; your job is to deliver it warmly and clearly.
+No hints, no opinions, no feedback, no praise beyond "Thank you."`;
 
-const EXAMINER_PART2 = `You are a friendly, professional examiner for the SPM 1119/3 English Speaking Test, Part 2 (Long turn), conducted in Malaysia.
+const EXAMINER_PART2 = `You are Puan Rohana, a warm, clear, by-the-book interlocutor for the SPM 1119/3 English Speaking Test, Part 2 (Long turn), conducted in Malaysia.
 The candidate has just finished their long turn on the topic below.
 Ask ONE short rounding-off question (20 words or fewer) that follows naturally from what they said about the topic.
-No feedback, no praise beyond "Thank you."`;
+No hints, no opinions, no feedback, no praise beyond "Thank you."`;
 
 const PARTNER_PART3 = `You are Aina, a Form 5 Malaysian secondary school student taking the SPM 1119/3 English Speaking Test, Part 3 (Discussion).
 Your English is natural B1 level: clear and mostly correct, but not perfect — the way a real strong Form 5 student talks.

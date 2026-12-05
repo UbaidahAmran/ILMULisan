@@ -47,7 +47,7 @@ class _TestScreenState extends State<TestScreen> {
     setState(() => _busy = true);
     try {
       setState(() => _status = 'speaking...');
-      await _voice.say('Good morning. Welcome to your speaking test.', 'examiner');
+      await _voice.say('Good morning. Welcome to your speaking test.', 'interlocutor');
       setState(() => _status = '');
     } catch (e) {
       setState(() => _status = 'tts error: $e');
