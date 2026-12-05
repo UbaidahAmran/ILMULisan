@@ -117,7 +117,7 @@ const TTS_VOICE = { examiner: 'voice_2', partner: 'voice_4' };
 api.post('/turn', async (req, res, next) => {
   try {
     const { role, part, context, history } = validateTurn(req.body);
-    const messages = turnMessages(role, part, context, history);
+    const messages = turnMessages({ role, part, context, history });
     const { text, provider } = await ilmuService.chat(ilmu.chatFast, messages, {
       temperature: 0.7,
     });
