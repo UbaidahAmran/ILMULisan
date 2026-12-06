@@ -84,7 +84,7 @@ export async function chat(model, messages, { json = false, temperature, maxToke
   }
 
   console.error(`ILMU chat failed after retry (${model}), falling back to Groq:`, lastError?.message);
-  const fallbackText = await groqChat(messages, { temperature, maxTokens });
+  const fallbackText = await groqChat(messages, { json, temperature, maxTokens });
   return { text: fallbackText, provider: 'groq-fallback' };
 }
 

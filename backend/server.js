@@ -214,6 +214,7 @@ api.post('/dex/decide', async (req, res, next) => {
       bad('history must be an array of at most 40 lines');
     }
 
+    const decision = (action, reason, source) => ({ action, reason, source });
     const log = (d) =>
       console.log(`[dex p${part}] ${d.action} (${d.source}): ${d.reason}`);
 

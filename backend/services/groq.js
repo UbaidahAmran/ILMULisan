@@ -2,10 +2,11 @@ import { groq } from '../config.js';
 
 const TIMEOUT_MS = 30_000;
 
-export async function chat(messages, { temperature, maxTokens } = {}) {
+export async function chat(messages, { json = false, temperature, maxTokens } = {}) {
   const body = {
     model: groq.chatFallback,
     messages,
+    ...(json && { response_format: { type: 'json_object' } }),
     ...(temperature !== undefined && { temperature }),
     ...(maxTokens !== undefined && { max_tokens: maxTokens }),
   };
@@ -22,11 +23,25 @@ export async function chat(messages, { temperature, maxTokens } = {}) {
     throw new Error(`groq chat ${res.status}`);
   }
   const data = await res.json();
-  const text = data?.choices?.[0]?.message?.content;
+  let text = data?.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) {
     throw new Error('groq chat: empty response');
   }
+  if (json) {
+    // The model may wrap JSON in markdown fences despite response_format;
+    // strip them so every JSON.parse caller succeeds. Same as ilmu.js.
+    const parsed = JSON.parse(stripCodeFences(text));
+    text = JSON.stringify(parsed);
+  }
   return text;
+}
+
+function stripCodeFences(text) {
+  return text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```\s*$/, '')
+    .trim();
 }
 
 /**
