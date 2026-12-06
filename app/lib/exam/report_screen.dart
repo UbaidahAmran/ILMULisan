@@ -108,16 +108,9 @@ class _ReportScreenState extends State<ReportScreen> {
         'at': DateTime.now().toIso8601String(),
         'interlocutor': _interlocutor,
         'assessor': _assessor,
-        'fluency': widget.controller.lastFluency == null
-            ? null
-            : {
-                'wpm': widget.controller.lastFluency!.wordsPerMinute,
-                'wpmLabel': widget.controller.lastFluency!.wordsPerMinuteLabel,
-                'speechSeconds': widget.controller.lastFluency!.speechSeconds,
-                'longPauses': widget.controller.lastFluency!.longPausesCount,
-                'fillers': widget.controller.lastFluency!.fillers,
-                'unclear': widget.controller.lastFluency!.unclearSegmentsCount,
-              },
+        // Whole-test fluency aggregate (weighted WPM, pauses per minute of
+        // speech, totals), not the last answer's snapshot.
+        'fluency': widget.controller.fluencyAggregate,
       };
 
   Future<List<Map<String, dynamic>>> _recentReportSummaries() async {
@@ -133,7 +126,7 @@ class _ReportScreenState extends State<ReportScreen> {
         'grammar': band('grammar'),
         'vocabulary': band('vocabulary'),
         'communicative': band('communicativeCompetence'),
-        'wpm': fluency['wpm'],
+        'wpm': fluency['wordsPerMinute'] ?? fluency['wpm'],
         'longPauses': fluency['longPauses'],
         'fillers': fluency['fillers'],
       };
@@ -393,8 +386,8 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Widget _fluencyCard() {
-    final c = widget.controller;
-    final f = c.lastFluency;
+    // Whole-test aggregate, not the last answer's snapshot.
+    final f = widget.controller.fluencyAggregate;
     Widget metric(String text) => Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -416,22 +409,24 @@ class _ReportScreenState extends State<ReportScreen> {
           const SizedBox(height: 10),
           if (f == null)
             Text('Fluency not available for this test', style: LisanTheme.body(size: 13, color: LisanTheme.muted))
-          else
-            Column(
-              children: [
-                Row(children: [
-                  Expanded(child: metric('${f.wordsPerMinute ?? '—'} words/min · ${f.wordsPerMinuteLabel ?? ''}')),
-                  const SizedBox(width: 8),
-                  Expanded(child: metric('${f.longPausesCount} long pauses · ${f.longPausesLabel ?? ''}')),
-                ]),
-                const SizedBox(height: 8),
-                Row(children: [
-                  Expanded(child: metric('${f.fillers} fillers')),
-                  const SizedBox(width: 8),
-                  Expanded(child: metric('${f.unclearSegmentsCount} unclear parts')),
-                ]),
-              ],
-            ),
+          else ...[
+            if (f['wordsPerMinute'] == null)
+              Text('Pace not measured — under 10 s of speech in this test.',
+                  style: LisanTheme.body(size: 13, color: LisanTheme.muted))
+            else
+              Row(children: [
+                Expanded(child: metric('${f['wordsPerMinute']} words/min')),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: metric('${f['longPausesPerMinute']} long pauses / min of speech')),
+              ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: metric('${f['fillers']} fillers')),
+              const SizedBox(width: 8),
+              Expanded(child: metric('${f['unclear']} unclear parts')),
+            ]),
+          ],
         ],
       ),
     );

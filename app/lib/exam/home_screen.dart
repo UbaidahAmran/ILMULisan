@@ -86,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'grammar': band('grammar'),
         'vocabulary': band('vocabulary'),
         'communicative': band('communicativeCompetence'),
-        'wpm': fluency['wpm'],
+        'wpm': fluency['wordsPerMinute'] ?? fluency['wpm'],
         'longPauses': fluency['longPauses'],
         'fillers': fluency['fillers'],
       };

@@ -784,6 +784,45 @@ class ExamController extends ChangeNotifier {
     }
   }
 
+  /// Whole-test fluency aggregate across every answer's snapshot.
+  /// All numbers computed in code:
+  /// - wordsPerMinute: weighted by each answer's speech seconds
+  /// - longPausesPerMinute: total long pauses per minute of speech
+  /// - fillers/unclear: totals across answers
+  /// Returns null when no snapshots exist; speechSeconds < 10 when the
+  /// whole test's speech is too short to measure pace.
+  Map<String, dynamic>? get fluencyAggregate {
+    if (fluencySnapshots.isEmpty) return null;
+
+    var totalSpeech = 0.0;
+    var totalWords = 0.0; // words implied by each snapshot's wpm * seconds
+    var totalPauses = 0;
+    var totalFillers = 0;
+    var totalUnclear = 0;
+    for (final f in fluencySnapshots) {
+      final secs = f.speechSeconds ?? 0;
+      final wpm = f.wordsPerMinute ?? 0;
+      totalSpeech += secs;
+      totalWords += wpm * secs / 60; // words spoken in this answer
+      totalPauses += f.longPausesCount;
+      totalFillers += f.fillers;
+      totalUnclear += f.unclearSegmentsCount;
+    }
+    if (totalSpeech <= 0) return null;
+
+    final wpm = (totalWords / (totalSpeech / 60)).round();
+    return {
+      'wordsPerMinute': totalSpeech >= 10 ? wpm : null,
+      'speechSeconds': (totalSpeech * 10).round() / 10,
+      'longPauses': totalPauses,
+      'longPausesPerMinute': totalSpeech >= 10
+          ? (totalPauses / (totalSpeech / 60) * 10).round() / 10
+          : null,
+      'fillers': totalFillers,
+      'unclear': totalUnclear,
+    };
+  }
+
   /// WPM shown only when speech >= 10s, else a fixed message.
   String get wpmDisplay {
     final f = lastFluency;
