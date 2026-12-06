@@ -17,6 +17,7 @@ import {
   stretchMessages,
 } from './prompts.js';
 import { computeFluency } from './fluency.js';
+import { dexRuleDecision } from './dex-rules.js';
 import * as rubric from './rubric.js';
 
 const app = express();
@@ -197,25 +198,15 @@ api.post('/dex/decide', async (req, res, next) => {
       bad('history must be an array of at most 40 lines');
     }
 
-    const decision = (action, reason, source) => ({ action, reason, source });
     const log = (d) =>
       console.log(`[dex p${part}] ${d.action} (${d.source}): ${d.reason}`);
 
-    // 1. Rules first — fast, deterministic, logged as "rule".
-    if (secondsLeft < 15) {
-      const d = decision('move_on', `seconds left (${Math.round(secondsLeft)}) below 15`, 'rule');
-      log(d);
-      return res.json(d);
-    }
-    if (wordCount < 8) {
-      const d = decision('ask_more', `answer only ${wordCount} words (<8)`, 'rule');
-      log(d);
-      return res.json(d);
-    }
-    if (followUpsUsed >= 1) {
-      const d = decision('move_on', 'one follow-up already used on this question', 'rule');
-      log(d);
-      return res.json(d);
+    // 1. Rules first — fast, deterministic, logged as "rule" (order
+    //    matters; see dex-rules.js).
+    const ruleDecision = dexRuleDecision({ secondsLeft, followUpsUsed, wordCount });
+    if (ruleDecision) {
+      log(ruleDecision);
+      return res.json(ruleDecision);
     }
 
     // 2. Hard call: AI with a 4s budget. Any failure, invalid choice or
