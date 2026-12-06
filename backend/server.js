@@ -14,6 +14,7 @@ import {
   assessorMessages,
   interlocutorMarkMessages,
   coachMessages,
+  stretchMessages,
 } from './prompts.js';
 import { computeFluency } from './fluency.js';
 import * as rubric from './rubric.js';
@@ -690,6 +691,63 @@ api.post('/coach/plan', async (req, res, next) => {
     } catch (err) {
       console.error(`[coach/plan] AI failed, using default plan: ${err.message ?? err}`);
       res.json(defaultCoachPlan(daysLeft, nickname));
+    }
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------- Stretch It! mini-game ----------
+
+// Code fallback score: word count + linking words, deterministic.
+function stretchFallbackScore(original, attempt) {
+  const words = String(attempt).split(/\s+/).filter(Boolean).length;
+  const linking = (String(attempt).toLowerCase().match(/\b(however|for example|in my opinion|on the other hand|therefore|also|because|which|and then|moreover)\b/g) ?? []).length;
+  const originalWords = String(original).split(/\s+/).filter(Boolean).length;
+  // Rewards: length beyond the original + linking words, capped at 30.
+  const growth = Math.max(0, words - originalWords);
+  const score = Math.min(30, Math.round(growth * 1.5 + linking * 3));
+  return { score, tip: 'Add one more detail and a linking word like "because".' };
+}
+
+// POST /api/game/stretch: score a Stretch It! attempt (0-30 XP + tip).
+api.post('/game/stretch', async (req, res, next) => {
+  try {
+    const { original = '', attempt = '' } = req.body ?? {};
+    if (typeof original !== 'string' || original.length > 600) {
+      bad('original must be a string of at most 600 chars');
+    }
+    if (typeof attempt !== 'string' || attempt.length > 2000) {
+      bad('attempt must be a string of at most 2000 chars');
+    }
+    if (!attempt.trim()) {
+      bad('attempt must not be empty');
+    }
+
+    try {
+      const messages = stretchMessages({ original, attempt });
+      // 6s budget: the game must not hang; code fallback otherwise.
+      const aiCall = ilmuService.chat(ilmu.chatFast, messages, {
+        json: true,
+        temperature: 0.3,
+      });
+      const budget = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('stretch scoring exceeded 6s')), 6000)
+      );
+      const { text } = await Promise.race([aiCall, budget]);
+      const parsed = JSON.parse(text);
+      let score = Number(parsed.score);
+      if (!Number.isInteger(score) || score < 0 || score > 30) {
+        score = Math.max(0, Math.min(30, Math.round(score) || 0));
+      }
+      const tip = String(parsed.tip ?? '').slice(0, 120).trim() ||
+        'Add one more detail and a linking word like "because".';
+      console.log(`[game/stretch] score ${score} (ai)`);
+      res.json({ score, tip, source: 'ai' });
+    } catch (err) {
+      const fallback = stretchFallbackScore(original, attempt);
+      console.log(`[game/stretch] fallback score ${fallback.score} (${err.message ?? 'error'})`);
+      res.json({ ...fallback, source: 'code' });
     }
   } catch (err) {
     next(err);

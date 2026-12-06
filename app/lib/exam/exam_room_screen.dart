@@ -7,6 +7,7 @@ import 'exam_controller.dart';
 import 'progress_screen.dart';
 import 'progress_store.dart';
 import 'report_screen.dart';
+import 'stretch_game_screen.dart';
 
 /// Start screen: pick Aina's personality, optionally silent mode, then
 /// enter the exam room.
@@ -189,6 +190,44 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
               onPressed: () => _start(),
               child: const Text('Begin the test'),
             ),
+            const SizedBox(height: 24),
+            const Text('Practise one part', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (final p in const [1, 2, 3])
+                  Expanded(child: _partCard(p)),
+              ],
+            ),
+            const SizedBox(height: 20),
+            const Text('Mini-games', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: _gameTile(
+                  emoji: '💪',
+                  title: 'Stretch It!',
+                  subtitle: 'Make a flat answer stronger',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const StretchGameScreen()),
+                  ),
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: _gameTile(
+                  emoji: '🎯',
+                  title: 'Guess the Band',
+                  subtitle: 'Coming soon',
+                  locked: true,
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: _gameTile(
+                  emoji: '🔧',
+                  title: 'Fix It',
+                  subtitle: 'Coming soon',
+                  locked: true,
+                )),
+              ],
+            ),
             const SizedBox(height: 12),
             const Text(
               'AI practice estimate, not an official SPM grade.',
@@ -218,6 +257,92 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
       ),
     );
   }
+
+  Future<void> _startPart(int part) async {
+    final test = await TestBuilder.build();
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ExamRoomScreen(
+          test: test,
+          personality: _personality,
+          silentMode: _silent,
+          onlyPart: part,
+        ),
+      ),
+    );
+  }
+
+  /// Part practice card: ~4-5 minutes, 40 XP. Badged when it's the coach's
+  /// suggested focus part.
+  Widget _partCard(int part) {
+    final isPick = _pick?.focusPart == part;
+    final names = {1: 'Part 1', 2: 'Part 2', 3: 'Part 3'};
+    final subs = {1: 'Interview', 2: 'Long turn', 3: 'Discussion'};
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: InkWell(
+        onTap: () => _startPart(part),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          decoration: BoxDecoration(
+            color: isPick ? Colors.teal.shade50 : Colors.grey.shade100,
+            borderRadius: BorderRadius.circular(12),
+            border: isPick ? Border.all(color: Colors.teal) : null,
+          ),
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Text(names[part]!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  if (isPick)
+                    const Positioned(
+                      right: -10,
+                      top: -14,
+                      child: Text('COACH\'S PICK', style: TextStyle(fontSize: 7, fontWeight: FontWeight.bold, color: Colors.teal)),
+                    ),
+                ],
+              ),
+              Text(subs[part]!, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              const SizedBox(height: 4),
+              const Text('~5 min · 40 XP', style: TextStyle(fontSize: 10, color: Colors.grey)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _gameTile({
+    required String emoji,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+    bool locked = false,
+  }) {
+    return InkWell(
+      onTap: locked ? null : onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        decoration: BoxDecoration(
+          color: locked ? Colors.grey.shade100 : Colors.teal.shade50,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: locked ? Colors.grey.shade300 : Colors.teal.shade200),
+        ),
+        child: Column(
+          children: [
+            Opacity(opacity: locked ? 0.5 : 1, child: Text(emoji, style: const TextStyle(fontSize: 24))),
+            const SizedBox(height: 4),
+            Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: locked ? Colors.grey : null)),
+            Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The exam room: the cast around a table, whoever is speaking is
@@ -227,12 +352,14 @@ class ExamRoomScreen extends StatefulWidget {
   final Map<String, dynamic> test;
   final String personality;
   final bool silentMode;
+  final int? onlyPart; // part practice: 1 | 2 | 3 | null = full test
 
   const ExamRoomScreen({
     super.key,
     required this.test,
     required this.personality,
     required this.silentMode,
+    this.onlyPart,
   });
 
   @override
@@ -257,7 +384,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       voice: _voice,
       onRecordStart: _voice.startAnswerRecording,
       onRecordStop: _voice.stopAndTranscribe,
-    );
+    )..onlyPart = widget.onlyPart;
     _controller.addListener(() => setState(() {}));
     ProgressStore.xp().then((xp) {
       final (level, _, _) = ProgressStore.levelFor(xp);
@@ -271,6 +398,17 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
     _controller.dispose();
     _typedController.dispose();
     super.dispose();
+  }
+
+  bool _partXpAwarded = false;
+
+  /// Part practice: +40 XP and a practice counter, once per run. The full
+  /// test awards XP through the quest engine instead.
+  Future<void> _awardPartPracticeXp() async {
+    if (_partXpAwarded || widget.onlyPart == null) return;
+    _partXpAwarded = true;
+    await ProgressStore.addXp(40);
+    await ProgressStore.recordPartPractice();
   }
 
   @override
@@ -336,9 +474,12 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: FilledButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => ReportScreen(controller: c)),
-              ),
+              onPressed: () {
+                _awardPartPracticeXp();
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => ReportScreen(controller: c)),
+                );
+              },
               child: const Text('See your report'),
             ),
           ),

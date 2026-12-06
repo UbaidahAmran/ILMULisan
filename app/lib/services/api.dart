@@ -165,6 +165,24 @@ class Api {
     return CoachPlan.fromJson(jsonDecode(res.body));
   }
 
+  /// POST /api/game/stretch: Stretch It! score (0-30) + tip.
+  static Future<StretchResult> stretchScore({
+    required String original,
+    required String attempt,
+  }) async {
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/api/game/stretch'),
+          headers: _headers,
+          body: jsonEncode({'original': original, 'attempt': attempt}),
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw _apiError('stretch', res, res.body);
+    }
+    return StretchResult.fromJson(jsonDecode(res.body));
+  }
+
   static Future<Map<String, dynamic>> _mark(String path, List<Map<String, dynamic>> history) async {
     final res = await http
         .post(
@@ -191,6 +209,20 @@ class DexDecision {
         action: json['action'] as String,
         reason: json['reason'] as String,
         source: json['source'] as String,
+      );
+}
+
+class StretchResult {
+  final int score;
+  final String tip;
+  final String source; // ai | code
+
+  const StretchResult({required this.score, required this.tip, required this.source});
+
+  factory StretchResult.fromJson(Map<String, dynamic> json) => StretchResult(
+        score: (json['score'] as num?)?.toInt() ?? 0,
+        tip: json['tip'] as String? ?? '',
+        source: json['source'] as String? ?? 'code',
       );
 }
 

@@ -83,9 +83,21 @@ class ExamController extends ChangeNotifier {
 
   bool get _canHear => !silentMode;
 
+  /// For part practice: 1 = only Part 1, 2 = only Part 2, 3 = only Part 3,
+  /// null = the full test. Set before start().
+  int? onlyPart;
+
   Future<void> start() async {
     phase = 'speaking';
     notifyListeners();
+    if (onlyPart == 2) {
+      await _beginPart2();
+      return;
+    }
+    if (onlyPart == 3) {
+      await _beginPart3();
+      return;
+    }
     await _sayInterlocutor(_p1Intro);
     part = 1;
     qIndex = 0;
@@ -108,10 +120,25 @@ class ExamController extends ChangeNotifier {
 
   Future<void> _finishPart1() async {
     _stopTimer();
+    if (onlyPart == 1) {
+      phase = 'finished';
+      notifyListeners();
+      return;
+    }
     phase = 'speaking';
     notifyListeners();
     await _sayInterlocutor(_p2Intro);
+    await _beginPart2Core();
+  }
 
+  Future<void> _beginPart2() async {
+    phase = 'speaking';
+    notifyListeners();
+    await _sayInterlocutor(_p2Intro);
+    await _beginPart2Core();
+  }
+
+  Future<void> _beginPart2Core() async {
     final card = test['part2'] as Map<String, dynamic>;
     cueCardTopic = card['topic'] as String;
     notifyListeners();
@@ -137,7 +164,23 @@ class ExamController extends ChangeNotifier {
     await _waitForAnswer(); // short answer, not timed strictly
     await _sayInterlocutor(_p2TimeUp);
 
+    if (onlyPart == 2) {
+      phase = 'finished';
+      notifyListeners();
+      return;
+    }
     await _sayInterlocutor(_p3Intro);
+    await _beginPart3Core();
+  }
+
+  Future<void> _beginPart3() async {
+    phase = 'speaking';
+    notifyListeners();
+    await _sayInterlocutor(_p3Intro);
+    await _beginPart3Core();
+  }
+
+  Future<void> _beginPart3Core() async {
     part = 3;
     partnerTurn = 0;
     _partStart = DateTime.now().add(const Duration(seconds: -20)); // look time
