@@ -12,6 +12,10 @@ class Api {
 
   static const _timeout = Duration(seconds: 60);
 
+  /// Marking runs 3 parallel ilmu-v3.1 calls (plus a possible evidence
+  /// re-run), which can exceed the normal 60 s budget.
+  static const _markTimeout = Duration(seconds: 120);
+
   static Map<String, String> get _headers => {
         'x-app-key': appKey,
         'Content-Type': 'application/json',
@@ -216,7 +220,7 @@ class Api {
           headers: _headers,
           body: jsonEncode({'history': history}),
         )
-        .timeout(_timeout);
+        .timeout(_markTimeout);
     if (res.statusCode != 200) {
       throw _apiError('mark', res, res.body);
     }

@@ -33,7 +33,25 @@ class _ReportScreenState extends State<ReportScreen> {
   @override
   void initState() {
     super.initState();
-    _mark();
+    final c = widget.controller;
+    // Mark ONCE per test: the result is cached on the controller, so
+    // going back and reopening reuses it — no re-marking, no duplicate
+    // history entry, no double XP/quests.
+    if (c.reportResult != null) {
+      _restoreFromCache(c);
+    } else if (!c.reportMarking) {
+      c.reportMarking = true;
+      _mark();
+    }
+  }
+
+  void _restoreFromCache(ExamController c) {
+    _interlocutor = (c.reportResult!['interlocutor'] as Map<String, dynamic>?);
+    _assessor = (c.reportResult!['assessor'] as Map<String, dynamic>?);
+    _coachPlan = c.coachPlan;
+    _questResults = c.questResults ?? {};
+    _xpEarned = c.xpEarned ?? 0;
+    _state = _LoadState.ready;
   }
 
   Future<void> _mark() async {
@@ -48,7 +66,8 @@ class _ReportScreenState extends State<ReportScreen> {
       ]);
       _interlocutor = results[0];
       _assessor = results[1];
-      await ReportHistory.save(_buildReport());
+      final report = _buildReport();
+      await ReportHistory.save(report);
 
       // Quests checked in code, XP awarded, then Coach Lis plans the next test.
       _questResults = await QuestEngine.checkAndAward(c);
@@ -70,9 +89,17 @@ class _ReportScreenState extends State<ReportScreen> {
       } catch (_) {
         // coach unavailable: quests were still checked
       }
+
+      // Cache on the controller for reuse.
+      c.reportResult = report;
+      c.questResults = _questResults;
+      c.xpEarned = _xpEarned;
+      c.coachPlan = _coachPlan;
+      c.reportMarking = false;
       if (mounted) setState(() => _state = _LoadState.ready);
     } catch (e) {
       _error = e.toString();
+      c.reportMarking = false;
       if (mounted) setState(() => _state = _LoadState.error);
     }
   }
@@ -148,11 +175,12 @@ class _ReportScreenState extends State<ReportScreen> {
               children: [
                 LisanTheme.avatar('EH', art: LisanTheme.hafizArt, size: 64),
                 const SizedBox(height: 16),
-                Text('Marking your test…', style: LisanTheme.heading(size: 18)),
+                Text('Encik Hafiz is checking your answers…', style: LisanTheme.heading(size: 18)),
                 const SizedBox(height: 4),
                 Text(
-                  'Puan Rohana and Encik Hafiz are working (3 runs each, median taken)',
+                  'Puan Rohana and Encik Hafiz each mark 3 times and take the median — this can take a minute.',
                   style: LisanTheme.body(size: 12, color: LisanTheme.muted),
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
                 const CircularProgressIndicator(color: LisanTheme.primary),

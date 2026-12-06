@@ -447,6 +447,15 @@ class ExamController extends ChangeNotifier {
   /// True once the whole test has ended — the UI then offers the report.
   bool get isFinished => phase == 'finished';
 
+  /// The finished report, cached after the first marking. Opening the
+  /// report screen again (back + "See your report") reuses this instead
+  /// of re-marking: no duplicate history entry, no double XP/quests.
+  Map<String, dynamic>? reportResult;
+  Map<CoachQuest, bool>? questResults;
+  int? xpEarned;
+  CoachPlan? coachPlan;
+  bool reportMarking = false; // a marking run is in flight
+
   // =================================================================
   // Student answer intake: voice or typed.
   // =================================================================
