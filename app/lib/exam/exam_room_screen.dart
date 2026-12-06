@@ -110,6 +110,29 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       3 => 'Discussion with Aina',
       _ => 'Starting…',
     };
+    // Tablets get the side panel; phones a draggable bottom sheet —
+    // a 300 px column beside the exam would squeeze a 390 px screen.
+    final wide = MediaQuery.of(context).size.width >= 700;
+    final body = wide
+        ? Row(
+            children: [
+              Expanded(child: _mainColumn(c, partName)),
+              if (_showJudge) SizedBox(width: 300, child: JudgePanel(controller: c)),
+            ],
+          )
+        : Stack(
+            children: [
+              _mainColumn(c, partName),
+              if (_showJudge)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: MediaQuery.of(context).size.height * 0.55,
+                  child: _judgeSheet(c),
+                ),
+            ],
+          );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -121,11 +144,46 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       },
       child: Scaffold(
         backgroundColor: LisanTheme.background,
-        body: SafeArea(
-          child: Row(
+        body: SafeArea(child: body),
+      ),
+    );
+  }
+
+  /// The phone-sized judge view: a dark bottom sheet with a drag handle,
+  /// rounded top corners, tap-outside-or-handle to dismiss.
+  Widget _judgeSheet(ExamController c) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => setState(() => _showJudge = false),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: LisanTheme.nightPanel,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: GestureDetector(
+          // swallow taps inside the sheet itself
+          onTap: () {},
+          child: Column(
             children: [
-              Expanded(child: _mainColumn(c, partName)),
-              if (_showJudge) SizedBox(width: 300, child: JudgePanel(controller: c)),
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: GestureDetector(
+                  onVerticalDragEnd: (d) {
+                    if (d.primaryVelocity != null && d.primaryVelocity! > 200) {
+                      setState(() => _showJudge = false);
+                    }
+                  },
+                  child: Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: Colors.white38,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: JudgePanel(controller: c)),
             ],
           ),
         ),
@@ -542,6 +600,7 @@ class JudgePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final entries = controller.dexLog.reversed.toList(); // newest first
     return Container(
       color: LisanTheme.nightPanel,
       child: Column(
@@ -569,20 +628,23 @@ class JudgePanel extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: controller.dexLog.isEmpty
+            child: entries.isEmpty
                 ? Center(
                     child: Text('No decisions yet', style: LisanTheme.body(size: 12, color: LisanTheme.judgeScript)))
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
-                    itemCount: controller.dexLog.length,
+                    itemCount: entries.length,
                     itemBuilder: (_, i) {
-                      final e = controller.dexLog[i];
-                      final color = switch (e.decision.source) {
-                        'rule' => LisanTheme.judgeRule,
-                        'ai' => LisanTheme.judgeAi,
-                        'guardrail' => LisanTheme.judgeGuardrail,
-                        _ => LisanTheme.judgeScript,
-                      };
+                      final e = entries[i];
+                      final decision = e.decision;
+                      final color = decision == null
+                          ? LisanTheme.judgeScript
+                          : switch (decision.source) {
+                              'rule' => LisanTheme.judgeRule,
+                              'ai' => LisanTheme.judgeAi,
+                              'guardrail' => LisanTheme.judgeGuardrail,
+                              _ => LisanTheme.judgeScript,
+                            };
                       final t = '${e.at.hour.toString().padLeft(2, '0')}:'
                           '${e.at.minute.toString().padLeft(2, '0')}:'
                           '${e.at.second.toString().padLeft(2, '0')}';
@@ -598,11 +660,15 @@ class JudgePanel extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '$t · ${_actionLabel(e.decision.action)}',
+                              decision == null
+                                  ? '$t · ${e.scriptStep}'
+                                  : '$t · ${_actionLabel(decision.action)}',
                               style: LisanTheme.bodyBold(size: 11, color: color),
                             ),
-                            const SizedBox(height: 2),
-                            Text(e.decision.reason, style: LisanTheme.body(size: 11, color: Colors.white)),
+                            if (decision != null) ...[
+                              const SizedBox(height: 2),
+                              Text(decision.reason, style: LisanTheme.body(size: 11, color: Colors.white)),
+                            ],
                           ],
                         ),
                       );

@@ -87,6 +87,14 @@ class ExamController extends ChangeNotifier {
   /// null = the full test. Set before start().
   int? onlyPart;
 
+  /// Fixed exam-script steps (grey in the judge view): part starts, prep
+  /// time, part ends. Logged like Dex's decisions so the whole exam flow
+  /// is visible in one timeline.
+  void _logScript(String step) {
+    dexLog.add(DexLogEntry.script(DateTime.now(), step));
+    notifyListeners();
+  }
+
   Future<void> start() async {
     phase = 'speaking';
     notifyListeners();
@@ -98,6 +106,7 @@ class ExamController extends ChangeNotifier {
       await _beginPart3();
       return;
     }
+    _logScript('Exam starts — Part 1: Interview');
     await _sayInterlocutor(_p1Intro);
     part = 1;
     qIndex = 0;
@@ -120,6 +129,7 @@ class ExamController extends ChangeNotifier {
 
   Future<void> _finishPart1() async {
     _stopTimer();
+    _logScript('Part 1 ends');
     if (onlyPart == 1) {
       phase = 'finished';
       notifyListeners();
@@ -144,12 +154,14 @@ class ExamController extends ChangeNotifier {
     notifyListeners();
     part = 2;
     followUpsUsed = 0;
+    _logScript('Part 2 begins: Long turn — 20 s preparation');
     _partStart = DateTime.now().add(const Duration(seconds: -20)); // prep counts
     _startTimer();
 
     // 20 s preparation (code, never AI)
     await Future.delayed(const Duration(seconds: 20));
     if (!_running) return;
+    _logScript('Preparation time over — speaking begins');
     phase = 'awaiting_answer';
     notifyListeners();
     await _sayInterlocutor(_p2PrepDone);
@@ -157,9 +169,11 @@ class ExamController extends ChangeNotifier {
 
   Future<void> _finishPart2() async {
     _stopTimer();
+    _logScript('Part 2 ends');
     phase = 'speaking';
     notifyListeners();
     // Rounding-off question: Dex has no call to make here — the code asks it.
+    _logScript('Rounding-off question (fixed script)');
     await _sayInterlocutor(_roundingOffStock);
     // Actually wait for the student's short answer before ending the part.
     await _waitForStudentAnswer();
@@ -197,6 +211,7 @@ class ExamController extends ChangeNotifier {
   Future<void> _beginPart3Core() async {
     part = 3;
     partnerTurn = 0;
+    _logScript('Part 3 begins: Discussion — 20 s to look at the mind map');
     _partStart = DateTime.now().add(const Duration(seconds: -20)); // look time
     _startTimer();
 
@@ -217,6 +232,7 @@ class ExamController extends ChangeNotifier {
 
   Future<void> _finishPart3() async {
     _stopTimer();
+    _logScript('Part 3 ends — speaking test over');
     phase = 'finished';
     notifyListeners();
     await _sayInterlocutor(_p3TimeUp);
@@ -607,8 +623,10 @@ class ExamLine {
 
 class DexLogEntry {
   final DateTime at;
-  final DexDecision decision;
-  DexLogEntry(this.at, this.decision);
+  final DexDecision? decision; // null => a fixed exam-script step (grey)
+  final String? scriptStep; // the grey entry's label, e.g. "Part 2 begins"
+  DexLogEntry(this.at, this.decision) : scriptStep = null;
+  DexLogEntry.script(this.at, this.scriptStep) : decision = null;
 }
 
 /// Minimal ChangeNotifier stand-in so this file has no Flutter imports
