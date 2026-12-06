@@ -52,7 +52,7 @@ class ExamController extends ChangeNotifier {
   double get secondsLeft {
     if (part == 0) return 0;
     final elapsed = DateTime.now().difference(_partStart).inSeconds;
-    return (_partSeconds[part] ?? 120 - elapsed).toDouble();
+    return ((_partSeconds[part] ?? 120) - elapsed).toDouble();
   }
 
   // =================================================================
@@ -237,6 +237,12 @@ class ExamController extends ChangeNotifier {
     _answerCompleter = null;
     completer?.complete();
 
+    // If the clock ran out during this answer, end the part — no Dex call.
+    if (_timeUp) {
+      await _endCurrentPart();
+      return;
+    }
+
     // Fluency note: only report WPM when speech >= 10s (handled by the UI
     // receiving the fluency object; the controller just carries the text).
 
@@ -322,6 +328,11 @@ class ExamController extends ChangeNotifier {
     // Restore the caller's phase: if the student's turn was open before
     // Puan Rohana spoke (e.g. she asked the question), keep it open —
     // otherwise the answer controls never reappear.
+    if (_timeUp) {
+      // Clock ran out while she was speaking: end the part now.
+      await _endCurrentPart();
+      return;
+    }
     if (phaseBefore == 'awaiting_answer' && _running) {
       phase = 'awaiting_answer';
       notifyListeners();
@@ -370,6 +381,12 @@ class ExamController extends ChangeNotifier {
       await _voice.say(line, 'partner').catchError((_) {});
     }
     speakingWho = null;
+    // If the clock ran out while Aina was speaking, end the part now
+    // instead of handing the turn back.
+    if (_timeUp) {
+      await _endCurrentPart();
+      return;
+    }
     phase = 'awaiting_answer';
     notifyListeners();
   }
@@ -405,12 +422,26 @@ class ExamController extends ChangeNotifier {
     final result = await stop(path);
     _recordingPath = null;
     if (result == null) {
+      // If the clock ran out during this answer, end the part now.
+      if (_timeUp) {
+        await _endCurrentPart();
+        return;
+      }
       phase = 'awaiting_answer';
       notifyListeners();
       return;
     }
     lastFluency = result.fluency;
     _recordFluency(result.fluency);
+    // studentAnswered consults Dex only when time remains; on time-up the
+    // part ends directly instead.
+    if (_timeUp) {
+      transcript.add(ExamLine('student', part, result.text));
+      phase = 'speaking';
+      notifyListeners();
+      await _endCurrentPart();
+      return;
+    }
     await studentAnswered(result.text);
   }
 
@@ -442,6 +473,7 @@ class ExamController extends ChangeNotifier {
 
   void _startTimer() {
     _timer?.cancel();
+    _timeUp = false;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (secondsLeft <= 0) {
         _onTimeUp();
@@ -450,8 +482,33 @@ class ExamController extends ChangeNotifier {
     });
   }
 
+  bool _timeUp = false;
+
+  /// Part time limit reached. Never fires twice (guard flag), and never
+  /// cuts off someone mid-turn: if Puan Rohana or Aina is speaking, or the
+  /// student is recording/uploading, the part ends right after that turn
+  /// finishes instead of immediately.
   Future<void> _onTimeUp() async {
+    if (_timeUp) return;
+    _timeUp = true;
     _stopTimer();
+    notifyListeners();
+
+    final busy = speakingWho != null ||
+        phase == 'recording' ||
+        phase == 'uploading';
+    if (busy) {
+      // The turn in flight will see _timeUp when it ends and finish the
+      // part from there (see _sayInterlocutor / _sayPartner /
+      // stopRecordingAndSubmit).
+      return;
+    }
+    await _endCurrentPart();
+  }
+
+  bool get timeUp => _timeUp;
+
+  Future<void> _endCurrentPart() async {
     if (part == 1) {
       qIndex = 999; // skip remaining questions
       await _finishPart1();
