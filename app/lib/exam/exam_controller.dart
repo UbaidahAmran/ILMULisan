@@ -389,13 +389,25 @@ class ExamController extends ChangeNotifier {
     await _sayPartner(cue);
   }
 
+  /// Decision phase, following the FOI script: 'decide together' +
+  /// decision_q -> A answers -> Dex picks B's decision move (so B's
+  /// question, when Dex picks ask_reason, is actually answered) ->
+  /// partner speaks -> A answers -> partner concludes -> further_q to A ->
+  /// A answers -> partner answers -> 'Do you agree?' -> A answers -> end.
   Future<void> _beginDecisionPhase() async {
     _logScript('Decision phase — one minute to decide together');
     phase = 'speaking';
     notifyListeners();
     await _sayInterlocutor(_p3Decide);
 
-    // Dex picks B's decision move (agree_and_add | negotiate | ask_reason).
+    // decision_q FIRST, then A's answer.
+    _logScript('Decision question (fixed script)');
+    await _sayInterlocutor(_p3DecisionQ);
+    await _waitForStudentAnswer();
+
+    // NOW Dex picks B's decision move — after A's answer, so an
+    // ask_reason question lands on A's real turn instead of being
+    // steamrolled by decision_q.
     String cue;
     try {
       final move = await Api.dexPartnerMove(
@@ -409,23 +421,23 @@ class ExamController extends ChangeNotifier {
       cue = "Agree with Candidate A's choice and add one short supporting reason.";
     }
     await _sayPartner(cue);
-
-    // decision_q -> A answers -> B concludes -> further_q to both ->
-    // "Do you agree?" -> A answers -> end.
-    _logScript('Decision question (fixed script)');
-    await _sayInterlocutor(_p3DecisionQ);
+    // A answers B's move (agreement, negotiation or reason).
     await _waitForStudentAnswer();
 
+    // B concludes the decision based on everything said.
     _logScript('Partner concludes');
     await _sayPartnerConclude();
 
+    // further_q to A, then A's answer.
     _logScript('Further question to A (fixed script)');
     await _sayInterlocutor(_p3FurtherQ);
     await _waitForStudentAnswer();
 
+    // B answers the further question too.
     _logScript('Further question to B (fixed script)');
     await _sayPartnerAnswerCard();
 
+    // Final agreement check.
     await _sayInterlocutor('Do you agree?');
     await _waitForStudentAnswer();
 
