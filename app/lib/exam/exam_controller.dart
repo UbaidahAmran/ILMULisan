@@ -161,7 +161,8 @@ class ExamController extends ChangeNotifier {
     notifyListeners();
     // Rounding-off question: Dex has no call to make here — the code asks it.
     await _sayInterlocutor(_roundingOffStock);
-    await _waitForAnswer(); // short answer, not timed strictly
+    // Actually wait for the student's short answer before ending the part.
+    await _waitForStudentAnswer();
     await _sayInterlocutor(_p2TimeUp);
 
     if (onlyPart == 2) {
@@ -171,6 +172,19 @@ class ExamController extends ChangeNotifier {
     }
     await _sayInterlocutor(_p3Intro);
     await _beginPart3Core();
+  }
+
+  Completer<void>? _answerCompleter;
+
+  /// Sets awaiting_answer and waits until studentAnswered() fires (or the
+  /// controller is disposed). Part 2's rounding-off answer needs a real wait,
+  /// unlike the timed parts where the answer loop drives the flow.
+  Future<void> _waitForStudentAnswer() async {
+    _answerCompleter = Completer<void>();
+    phase = 'awaiting_answer';
+    notifyListeners();
+    await _answerCompleter!.future;
+    _answerCompleter = null;
   }
 
   Future<void> _beginPart3() async {
@@ -218,6 +232,10 @@ class ExamController extends ChangeNotifier {
     transcript.add(ExamLine('student', part, text));
     phase = 'thinking';
     notifyListeners();
+    // If Part 2's rounding-off wait is open, the answer releases it.
+    final completer = _answerCompleter;
+    _answerCompleter = null;
+    completer?.complete();
 
     // Fluency note: only report WPM when speech >= 10s (handled by the UI
     // receiving the fluency object; the controller just carries the text).
@@ -290,6 +308,7 @@ class ExamController extends ChangeNotifier {
   // =================================================================
 
   Future<void> _sayInterlocutor(String fixedLine) async {
+    final phaseBefore = phase;
     speakingWho = 'interlocutor';
     phase = 'speaking';
     notifyListeners();
@@ -300,6 +319,13 @@ class ExamController extends ChangeNotifier {
     }
     speakingWho = null;
     await Future.delayed(const Duration(milliseconds: 300));
+    // Restore the caller's phase: if the student's turn was open before
+    // Puan Rohana spoke (e.g. she asked the question), keep it open —
+    // otherwise the answer controls never reappear.
+    if (phaseBefore == 'awaiting_answer' && _running) {
+      phase = 'awaiting_answer';
+      notifyListeners();
+    }
   }
 
   Future<void> _sayAiInterlocutor() async {
@@ -349,17 +375,6 @@ class ExamController extends ChangeNotifier {
   }
 
   Future<void> steerFromDecision(String cue) => _sayPartner(cue);
-
-  /// Part 2's short answer after the rounding-off question.
-  Future<void> _waitForAnswer() async {
-    phase = 'awaiting_answer';
-    notifyListeners();
-    // The UI calls studentAnswered() when the student is done; the controller
-    // continues from there via the move_on path. To keep the flow moving for
-    // the demo, we simply mark awaiting and return; studentAnswered finishes
-    // the part.
-    await Future.value();
-  }
 
   List<Map<String, dynamic>> _historyForApi() => transcript
       .takeLast(20)
