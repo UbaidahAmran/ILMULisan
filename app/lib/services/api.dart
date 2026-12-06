@@ -140,6 +140,31 @@ class Api {
     required List<Map<String, dynamic>> history,
   }) => _mark('/mark/interlocutor', history);
 
+  /// POST /api/coach/plan: Coach Lis's plan for the next test.
+  static Future<CoachPlan> coachPlan({
+    required List<Map<String, dynamic>> reports,
+    required List<String> themes,
+    required int daysLeft,
+    String nickname = '',
+  }) async {
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/api/coach/plan'),
+          headers: _headers,
+          body: jsonEncode({
+            'reports': reports,
+            'themes': themes,
+            'daysLeft': daysLeft,
+            if (nickname.isNotEmpty) 'nickname': nickname,
+          }),
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw _apiError('coach', res, res.body);
+    }
+    return CoachPlan.fromJson(jsonDecode(res.body));
+  }
+
   static Future<Map<String, dynamic>> _mark(String path, List<Map<String, dynamic>> history) async {
     final res = await http
         .post(
@@ -169,6 +194,54 @@ class DexDecision {
       );
 }
 
+class CoachQuest {
+  final String type;
+  final String title;
+  const CoachQuest({required this.type, required this.title});
+
+  factory CoachQuest.fromJson(Map<String, dynamic> json) => CoachQuest(
+        type: json['type'] as String,
+        title: json['title'] as String,
+      );
+}
+
+class CoachPlan {
+  final String source; // ai | default
+  final String message;
+  final String nextTheme;
+  final String nextPersonality; // chatty | average | shy
+  final int nextFocusPart; // 1 | 2 | 3
+  final List<CoachQuest> quests;
+  final List<Map<String, dynamic>> schedule; // {date, activity}
+
+  const CoachPlan({
+    required this.source,
+    required this.message,
+    required this.nextTheme,
+    required this.nextPersonality,
+    required this.nextFocusPart,
+    required this.quests,
+    required this.schedule,
+  });
+
+  factory CoachPlan.fromJson(Map<String, dynamic> json) {
+    final nextTest = json['nextTest'] as Map<String, dynamic>? ?? {};
+    return CoachPlan(
+      source: json['source'] as String? ?? 'default',
+      message: json['message'] as String? ?? '',
+      nextTheme: nextTest['theme'] as String? ?? 'People & Culture',
+      nextPersonality: nextTest['partnerPersonality'] as String? ?? 'average',
+      nextFocusPart: (nextTest['focusPart'] as num?)?.toInt() ?? 2,
+      quests: ((json['quests'] as List?) ?? [])
+          .map((q) => CoachQuest.fromJson(q as Map<String, dynamic>))
+          .toList(),
+      schedule: ((json['schedule'] as List?) ?? [])
+          .map((s) => s as Map<String, dynamic>)
+          .toList(),
+    );
+  }
+}
+
 class TranscribeResult {
   final String text;
   final String provider;
@@ -192,6 +265,7 @@ class Fluency {
   final double? speechSeconds;
   final int longPausesCount;
   final String? longPausesLabel;
+  final List<double> longPauseSecondsList;
   final int fillers;
   final String? fillersLabel;
   final int unclearSegmentsCount;
@@ -202,6 +276,7 @@ class Fluency {
     this.speechSeconds,
     required this.longPausesCount,
     this.longPausesLabel,
+    this.longPauseSecondsList = const [],
     required this.fillers,
     this.fillersLabel,
     required this.unclearSegmentsCount,
@@ -213,6 +288,9 @@ class Fluency {
         speechSeconds: (json['speechSeconds'] as num?)?.toDouble(),
         longPausesCount: (json['longPausesCount'] as num?)?.toInt() ?? 0,
         longPausesLabel: json['longPausesLabel'] as String?,
+        longPauseSecondsList: ((json['longPauses'] as List?) ?? [])
+            .map((p) => ((p as Map<String, dynamic>)['seconds'] as num?)?.toDouble() ?? 0.0)
+            .toList(),
         fillers: (json['fillers'] as num?)?.toInt() ?? 0,
         fillersLabel: json['fillersLabel'] as String?,
         unclearSegmentsCount: (json['unclearSegmentsCount'] as num?)?.toInt() ?? 0,

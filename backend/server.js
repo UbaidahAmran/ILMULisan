@@ -13,6 +13,7 @@ import {
   actionAllowedInPart,
   assessorMessages,
   interlocutorMarkMessages,
+  coachMessages,
 } from './prompts.js';
 import { computeFluency } from './fluency.js';
 import * as rubric from './rubric.js';
@@ -559,6 +560,137 @@ api.post('/mark/interlocutor', async (req, res, next) => {
       reason,
       runsUsed: runs.length,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------- Coach Lis ----------
+
+// Quest whitelist: every type here is checkable by the app in code during
+// the test. Anything the AI invents outside this list is replaced.
+const QUEST_TYPES = new Set([
+  'part2_30s',
+  'part2_fill',
+  'ask_partner',
+  'respond_partner',
+  'agree_disagree',
+  'linking_words',
+  'long_answer',
+  'no_long_pause',
+]);
+
+const DEFAULT_QUESTS = [
+  { type: 'part2_30s', title: 'Speak for 30 seconds in your Part 2 long turn' },
+  { type: 'ask_partner', title: 'Ask your partner a question in Part 3' },
+  { type: 'linking_words', title: 'Use 2 linking words like however or for example' },
+];
+
+function defaultCoachPlan(daysLeft, nickname) {
+  const schedule = [];
+  const today = new Date();
+  const days = Math.min(Math.max(daysLeft, 1), 14);
+  for (let i = 0; i < days; i++) {
+    const d = new Date(today.getTime() + i * 86400000);
+    const iso = d.toISOString().slice(0, 10);
+    schedule.push({
+      date: iso,
+      activity: i % 2 === 0 ? 'Full practice test' : 'Quick Part 2 practice',
+    });
+  }
+  return {
+    source: 'default',
+    message: `Okay ${nickname || 'student'}, let's keep going! Do a full practice test today, focus on your Part 2 long turn, and use linking words like "however" and "for example". You're building real exam stamina.`,
+    nextTest: { theme: 'People & Culture', partnerPersonality: 'average', focusPart: 2 },
+    quests: DEFAULT_QUESTS.map((q) => ({ ...q })),
+    schedule,
+  };
+}
+
+// POST /api/coach/plan: Coach Lis's plan for the next test.
+api.post('/coach/plan', async (req, res, next) => {
+  try {
+    const {
+      reports = [],
+      themes = [],
+      daysLeft = 30,
+      nickname = '',
+    } = req.body ?? {};
+
+    if (!Array.isArray(reports) || reports.length > 5) {
+      bad('reports must be an array of at most 5 summaries');
+    }
+    if (!Array.isArray(themes) || themes.length > 20) {
+      bad('themes must be an array of at most 20 strings');
+    }
+    if (typeof daysLeft !== 'number' || !Number.isInteger(daysLeft) || daysLeft < 1 || daysLeft > 365) {
+      bad('daysLeft must be an integer 1-365');
+    }
+    if (typeof nickname !== 'string' || nickname.length > 40) {
+      bad('nickname must be a string of at most 40 chars');
+    }
+
+    try {
+      const messages = coachMessages({ reports, themes, daysLeft, nickname });
+      const { text } = await ilmuService.chat(ilmu.chatMark, messages, {
+        json: true,
+        temperature: 0.4,
+      });
+      const parsed = JSON.parse(text);
+
+      // Quest whitelist: replace anything the AI invented that code can't check.
+      let quests = (parsed.quests ?? [])
+        .filter((q) => q && QUEST_TYPES.has(q.type))
+        .slice(0, 3)
+        .map((q) => ({ type: q.type, title: String(q.title ?? q.type).slice(0, 120) }));
+      let replacedQuests = 3 - quests.length;
+      if (quests.length < 3) {
+        const used = new Set(quests.map((q) => q.type));
+        for (const fallback of DEFAULT_QUESTS) {
+          if (quests.length >= 3) break;
+          if (!used.has(fallback.type)) {
+            quests.push({ ...fallback });
+          }
+        }
+        quests = quests.slice(0, 3);
+      } else {
+        replacedQuests = 0;
+      }
+
+      // Sanitize the rest.
+      const nextTest = parsed.nextTest ?? {};
+      const personality = ['chatty', 'average', 'shy'].includes(nextTest.partnerPersonality)
+        ? nextTest.partnerPersonality
+        : 'average';
+      const focusPart = [1, 2, 3].includes(nextTest.focusPart) ? nextTest.focusPart : 2;
+
+      const schedule = Array.isArray(parsed.schedule)
+        ? parsed.schedule
+            .filter((s) => typeof s?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && typeof s?.activity === 'string' && s.activity.trim())
+            .slice(0, 14)
+            .map((s) => ({ date: s.date, activity: String(s.activity).slice(0, 200) }))
+        : [];
+
+      const message = String(parsed.message ?? '')
+        .slice(0, 400)
+        .trim() || defaultCoachPlan(daysLeft, nickname).message;
+
+      console.log(`[coach/plan] ai plan ok (quests replaced: ${replacedQuests}, schedule entries: ${schedule.length})`);
+      res.json({
+        source: 'ai',
+        message,
+        nextTest: {
+          theme: String(nextTest.theme ?? 'People & Culture').slice(0, 100),
+          partnerPersonality: personality,
+          focusPart,
+        },
+        quests,
+        schedule,
+      });
+    } catch (err) {
+      console.error(`[coach/plan] AI failed, using default plan: ${err.message ?? err}`);
+      res.json(defaultCoachPlan(daysLeft, nickname));
+    }
   } catch (err) {
     next(err);
   }

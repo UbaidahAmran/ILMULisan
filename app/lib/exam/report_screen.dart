@@ -1,10 +1,10 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import '../services/api.dart';
+import 'coach_card.dart';
 import 'exam_controller.dart';
+import 'coach_pick.dart';
+import 'quest_engine.dart';
+import 'report_history.dart';
 
 /// The practice report: Puan Rohana's overall band, Encik Hafiz's three
 /// criterion bands with evidence, "your words → better version", fluency
@@ -24,6 +24,9 @@ class _ReportScreenState extends State<ReportScreen> {
   _LoadState _state = _LoadState.loading;
   Map<String, dynamic>? _assessor;
   Map<String, dynamic>? _interlocutor;
+  CoachPlan? _coachPlan;
+  Map<CoachQuest, bool> _questResults = {};
+  int _xpEarned = 0;
   String? _error;
 
   @override
@@ -45,11 +48,62 @@ class _ReportScreenState extends State<ReportScreen> {
       _interlocutor = results[0];
       _assessor = results[1];
       await ReportHistory.save(_buildReport());
+
+      // Quests are checked in code and XP awarded before the coach plans on.
+      _questResults = await QuestEngine.checkAndAward(widget.controller);
+      _xpEarned = 50 + _questResults.values.where((d) => d).length * 20;
+
+      try {
+        _coachPlan = await Api.coachPlan(
+          reports: await _recentReportSummaries(),
+          themes: _themesPractised(),
+          daysLeft: 14,
+        );
+        await QuestEngine.setActiveQuests(_coachPlan!.quests);
+        await CoachPick.save(CoachPick(
+          theme: _coachPlan!.nextTheme,
+          personality: _coachPlan!.nextPersonality,
+          focusPart: _coachPlan!.nextFocusPart,
+        ));
+      } catch (_) {
+        // Coach unavailable: quests were still checked; show report without her.
+      }
       if (mounted) setState(() => _state = _LoadState.ready);
     } catch (e) {
       _error = e.toString();
       if (mounted) setState(() => _state = _LoadState.error);
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _recentReportSummaries() async {
+    final reports = await ReportHistory.load();
+    return reports.take(5).map((r) {
+      final inter = (r['interlocutor'] as Map<String, dynamic>?) ?? {};
+      final criteria = ((r['assessor'] as Map<String, dynamic>?)?['criteria'] as Map<String, dynamic>?) ?? {};
+      final fluency = (r['fluency'] as Map<String, dynamic>?) ?? {};
+      int? band(String key) => (criteria[key] as Map<String, dynamic>?)?['band'] as int?;
+      final weak = [
+        if ((band('grammar') ?? 6) <= 3) 'grammar',
+        if ((band('vocabulary') ?? 6) <= 3) 'vocabulary',
+        if ((band('communicativeCompetence') ?? 6) <= 3) 'communicative',
+      ];
+      return {
+        'date': (r['at'] as String? ?? '').substring(0, 10),
+        'overall': inter['band'],
+        'grammar': band('grammar'),
+        'vocabulary': band('vocabulary'),
+        'communicative': band('communicativeCompetence'),
+        'wpm': fluency['wpm'],
+        'longPauses': fluency['longPauses'],
+        'fillers': fluency['fillers'],
+        if (weak.isNotEmpty) 'weakCriteria': weak,
+      };
+    }).toList();
+  }
+
+  List<String> _themesPractised() {
+    final theme = widget.controller.test['part1']['theme'];
+    return [if (theme is String) theme];
   }
 
   Map<String, dynamic> _buildReport() => {
@@ -120,6 +174,10 @@ class _ReportScreenState extends State<ReportScreen> {
         if ((assessor['reMarkNote'] as String?) != null) ...[
           const SizedBox(height: 12),
           _noteCard(assessor['reMarkNote'] as String),
+        ],
+        if (_coachPlan != null) ...[
+          const SizedBox(height: 12),
+          CoachCard(plan: _coachPlan!, questResults: _questResults, xpEarned: _xpEarned),
         ],
         const SizedBox(height: 24),
         const Text(
@@ -279,34 +337,4 @@ class _ReportScreenState extends State<ReportScreen> {
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
       );
-}
-
-/// Report history, on the phone only — the server stores nothing about
-/// students. Keeps the last 20 reports.
-class ReportHistory {
-  static const _key = 'lisan.reports';
-
-  static Future<void> save(Map<String, dynamic> report) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_key);
-      final list = raw == null ? <Map<String, dynamic>>[] : (jsonDecode(raw) as List).cast<Map<String, dynamic>>().toList();
-      list.insert(0, report);
-      if (list.length > 20) list.removeRange(20, list.length);
-      await prefs.setString(_key, jsonEncode(list));
-    } catch (_) {
-      // History is best-effort; never block the report on it.
-    }
-  }
-
-  static Future<List<Map<String, dynamic>>> load() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_key);
-      if (raw == null) return [];
-      return (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-    } catch (_) {
-      return [];
-    }
-  }
 }

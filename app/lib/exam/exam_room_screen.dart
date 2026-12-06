@@ -4,6 +4,7 @@ import '../content/test_builder.dart';
 import '../services/voice.dart';
 import 'exam_controller.dart';
 import 'report_screen.dart';
+import 'coach_pick.dart';
 
 /// Start screen: pick Aina's personality, optionally silent mode, then
 /// enter the exam room.
@@ -17,6 +18,20 @@ class ExamStartScreen extends StatefulWidget {
 class _ExamStartScreenState extends State<ExamStartScreen> {
   String _personality = 'average';
   bool _silent = false;
+  CoachPick? _pick;
+
+  @override
+  void initState() {
+    super.initState();
+    CoachPick.load().then((p) {
+      if (p != null && mounted) {
+        setState(() {
+          _pick = p;
+          _personality = p.personality;
+        });
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +51,32 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
               'Puan Rohana will examine you, Encik Hafiz is listening '
               '(silently), and Aina will be your discussion partner in Part 3.',
             ),
+            const SizedBox(height: 12),
+            if (_pick != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.teal.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.teal.shade200),
+                ),
+                child: Row(
+                  children: [
+                    const Text('🗣️ ', style: TextStyle(fontSize: 16)),
+                    Expanded(
+                      child: Text(
+                        'Coach\'s pick: theme ${_pick!.theme}, focus Part ${_pick!.focusPart}',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    const Text(
+                      'COACH\'S PICK',
+                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.teal),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 24),
             const Text('Choose Aina\'s style', style: TextStyle(fontWeight: FontWeight.bold)),
             Wrap(
@@ -76,11 +117,15 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
   Future<void> _start() async {
     final test = await TestBuilder.build();
     if (!mounted) return;
+    // Coach's pick (if any) overrides the theme for this test.
+    final pick = await CoachPick.load();
+    final effective = pick?.applyTo(test) ?? test;
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ExamRoomScreen(
-          test: test,
-          personality: _personality,
+          test: effective,
+          personality: pick?.personality ?? _personality,
           silentMode: _silent,
         ),
       ),

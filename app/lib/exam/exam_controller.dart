@@ -352,10 +352,27 @@ class ExamController extends ChangeNotifier {
       return;
     }
     lastFluency = result.fluency;
+    _recordFluency(result.fluency);
     await studentAnswered(result.text);
   }
 
   Fluency? lastFluency;
+
+  // Per-answer fluency snapshots — quest checks run in code over these.
+  final List<Fluency> fluencySnapshots = [];
+  double part2SpeechSeconds = 0;
+  double maxLongPauseSeconds = 0;
+
+  void _recordFluency(Fluency? f) {
+    if (f == null) return;
+    fluencySnapshots.add(f);
+    if (part == 2) {
+      part2SpeechSeconds += f.speechSeconds ?? 0;
+    }
+    for (final s in f.longPauseSecondsList) {
+      if (s > maxLongPauseSeconds) maxLongPauseSeconds = s;
+    }
+  }
 
   /// WPM shown only when speech >= 10s, else a fixed message.
   String get wpmDisplay {
