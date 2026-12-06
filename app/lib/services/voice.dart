@@ -18,12 +18,13 @@ class Voice {
   final AudioPlayer _player = AudioPlayer();
   final FlutterTts _phoneTts = FlutterTts();
 
-  /// Speak `text` as the examiner (voice_2) or Aina (voice_4) via /api/tts and
-  /// await completion. Falls back to phone TTS (en-GB) if the call fails or
-  /// takes more than 8s — the test must never get stuck waiting on audio.
-  Future<void> say(String text, String speaker) async {
+  /// Speak `text` as the given speaker via /api/tts and await completion.
+  /// `partnerName` selects the partner's voice (female voice_4, male
+  /// voice_2). Falls back to phone TTS (en-GB) if the call fails or takes
+  /// more than 8s — the test must never get stuck waiting on audio.
+  Future<void> say(String text, String speaker, [String? partnerName]) async {
     try {
-      final bytes = await Api.tts(text, speaker).timeout(
+      final bytes = await Api.tts(text, speaker, partnerName).timeout(
         const Duration(seconds: 8),
         onTimeout: () => throw TimeoutException('tts timed out'),
       );

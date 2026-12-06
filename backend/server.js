@@ -11,6 +11,8 @@ import {
   turnMessages,
   dexMessages,
   actionAllowedInPart,
+  dexPartnerMessages,
+  partnerActionAllowed,
   assessorMessages,
   interlocutorMarkMessages,
   coachMessages,
@@ -128,12 +130,25 @@ function validateTurn(body) {
   if (context.personality !== undefined && !['chatty', 'average', 'shy'].includes(context.personality)) {
     bad(`context.personality must be chatty, average or shy`);
   }
+  for (const key of ['partnerName', 'partnerTask']) {
+    if (context[key] !== undefined) {
+      if (typeof context[key] !== 'string' || context[key].length > 60) {
+        bad(`context.${key} must be a string of at most 60 chars`);
+      }
+    }
+  }
   return { role: normRole, part, context, history };
 }
 
 // Voices: Puan Rohana (interlocutor) voice_1, Aina (partner) voice_4,
 // Coach Lis voice_3. Encik Hafiz and Dex are never heard.
-const TTS_VOICE = { interlocutor: 'voice_1', partner: 'voice_4', coach: 'voice_3' };
+// Voices: Puan Rohana (interlocutor) voice_1, Coach Lis voice_3. Partners:
+// female voice_4, male voice_2 (Puan Rohana's voice_1 is never a partner).
+const FEMALE_PARTNERS = new Set(['Aina', 'Mei Ling', 'Priya']);
+function partnerVoice(name) {
+  return FEMALE_PARTNERS.has(name) ? 'voice_4' : 'voice_2';
+}
+const TTS_VOICE = { interlocutor: 'voice_1', coach: 'voice_3' };
 
 // ---------- routes ----------
 
@@ -250,6 +265,82 @@ api.post('/dex/decide', async (req, res, next) => {
   }
 });
 
+// Dex's pick of the PARTNER's next move in Part 3 (discussion or decision
+// phase). Rules first, AI for hard calls, guardrail default.
+const DEFAULT_PARTNER_MOVE = { discussion: 'respond_and_move_on', decision: 'agree_and_add' };
+const MOVE_CUES = {
+  respond_and_move_on: 'Reply briefly to Candidate A, then bring up another option from the mind map.',
+  ask_A_direct_question: 'Ask Candidate A a direct question about one of the options.',
+  challenge_A: 'Politely disagree with Candidate A and defend a different option.',
+  agree_and_add: "Agree with Candidate A's choice and add one short supporting reason.",
+  negotiate: 'Politely suggest a different option instead.',
+  ask_reason: 'Ask Candidate A why they prefer their choice.',
+};
+api.post('/dex/partner-move', async (req, res, next) => {
+  try {
+    const { phase = 'discussion', partnerName = 'Aina', history = [] } = req.body ?? {};
+    if (!['discussion', 'decision'].includes(phase)) {
+      bad('phase must be "discussion" or "decision"');
+    }
+    if (typeof partnerName !== 'string' || partnerName.length > 60) {
+      bad('partnerName must be a string of at most 60 chars');
+    }
+    if (!Array.isArray(history) || history.length > 40) {
+      bad('history must be an array of at most 40 lines');
+    }
+
+    const defaultMove = DEFAULT_PARTNER_MOVE[phase];
+    const fallback = () => {
+      const d = {
+        action: defaultMove,
+        reason: 'guardrail default',
+        source: 'guardrail',
+        cue: MOVE_CUES[defaultMove],
+      };
+      console.log(`[dex/partner-move ${phase}] ${d.action} (guardrail)`);
+      return d;
+    };
+
+    try {
+      const messages = dexPartnerMessages({ phase, history });
+      const aiCall = ilmuService.chat(ilmu.chatFast, messages, {
+        json: true,
+        temperature: 0.2,
+      });
+      const fourSeconds = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('AI decision exceeded 4s')), 4000)
+      );
+      const { text } = await Promise.race([aiCall, fourSeconds]);
+      const parsed = JSON.parse(text);
+      const action = String(parsed.action ?? '');
+      const reason = String(parsed.reason ?? 'no reason given').slice(0, 200);
+      if (partnerActionAllowed(action, phase)) {
+        const d = {
+          action,
+          reason,
+          source: 'ai',
+          cue: MOVE_CUES[action] ?? 'Reply briefly and keep the discussion moving.',
+        };
+        console.log(`[dex/partner-move ${phase}] ${d.action} (ai): ${d.reason}`);
+        return res.json(d);
+      }
+      const d = {
+        action: defaultMove,
+        reason: `AI chose "${action}" which is not allowed; guardrail applied`,
+        source: 'guardrail',
+        cue: MOVE_CUES[defaultMove],
+      };
+      console.log(`[dex/partner-move ${phase}] ${d.action} (guardrail)`);
+      return res.json(d);
+    } catch (err) {
+      console.error(`[dex/partner-move ${phase}] AI failed: ${err.message ?? err}`);
+      return res.json(fallback());
+    }
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Student audio → transcript (+ word timestamps for fluency metrics).
 // Multer's field name is "audio" — the app must send multipart field "audio".
 api.post('/transcribe', (req, res, next) => {
@@ -359,9 +450,16 @@ api.post('/tts', async (req, res, next) => {
     if (text.length > 600) {
       bad('text must be at most 600 chars');
     }
-    const voice = TTS_VOICE[speaker];
-    if (!voice) {
-      bad('speaker must be "interlocutor", "partner" or "coach"');
+    let voice;
+    if (speaker === 'partner') {
+      // Female partners voice_4, male partners voice_2 (by name).
+      const name = req.body?.partnerName;
+      voice = typeof name === 'string' && name.trim() ? partnerVoice(name.trim()) : 'voice_4';
+    } else {
+      voice = TTS_VOICE[speaker];
+      if (!voice) {
+        bad('speaker must be "interlocutor", "partner" or "coach"');
+      }
     }
     try {
       const audio = await ilmuService.tts(text, voice);

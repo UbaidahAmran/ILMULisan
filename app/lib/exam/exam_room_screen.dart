@@ -12,6 +12,7 @@ import 'report_screen.dart';
 /// Director Dex's decisions live in the judge panel.
 class ExamRoomScreen extends StatefulWidget {
   final Map<String, dynamic> test;
+  final String partnerName; // Candidate B (e.g. "Aina")
   final String personality;
   final bool silentMode;
   final int? onlyPart; // part practice: 1 | 2 | 3 | null = full test
@@ -19,6 +20,7 @@ class ExamRoomScreen extends StatefulWidget {
   const ExamRoomScreen({
     super.key,
     required this.test,
+    this.partnerName = 'Aina',
     required this.personality,
     required this.silentMode,
     this.onlyPart,
@@ -41,6 +43,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
     _voice = Voice();
     _controller = ExamController(
       test: widget.test,
+      partnerName: widget.partnerName,
       partnerPersonality: widget.personality,
       silentMode: widget.silentMode,
       voice: _voice,
@@ -65,6 +68,10 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
     _voice.stopAll();
     super.dispose();
   }
+
+  /// Partner portrait: Aina has art; other classmates use initials.
+  String? _partnerArt() =>
+      widget.partnerName == 'Aina' ? LisanTheme.ainaArt : null;
 
   /// Leaving mid-test throws away the answers — confirm first.
   Future<bool> _confirmLeave() async {
@@ -293,7 +300,14 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
   // ---------- Part 2 cue card ----------
 
   Widget _cueCard(ExamController c) {
-    final card = widget.test['part2'] as Map<String, dynamic>;
+    // The active card: A's during the student's long turn, B's during the
+    // partner's (the controller tracks whose turn it is).
+    final p2 = widget.test['part2'] as Map<String, dynamic>;
+    final isBTurn = p2['cardA'] != null && c.speakingWho == 'partner' && c.part == 2;
+    final card = (isBTurn ? p2['cardB'] : (p2['cardA'] ?? p2)) as Map<String, dynamic>;
+    final label = isBTurn
+        ? "${widget.partnerName.toUpperCase()}'S CARD"
+        : 'YOUR CARD';
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -304,7 +318,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('YOUR CARD', style: LisanTheme.label(size: 11, color: const Color(0xFF9A3412))),
+          Text(label, style: LisanTheme.label(size: 11, color: const Color(0xFF9A3412))),
           const SizedBox(height: 4),
           Text(card['topic'] as String, style: LisanTheme.heading(size: 17)),
           const SizedBox(height: 8),
@@ -373,8 +387,8 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
 
     final isRohana = line.speaker == 'interlocutor';
     final palette = isRohana ? LisanTheme.rohana : LisanTheme.aina;
-    final art = isRohana ? LisanTheme.rohanaArt : LisanTheme.ainaArt;
-    final name = isRohana ? 'PUAN ROHANA' : 'AINA';
+    final art = isRohana ? LisanTheme.rohanaArt : _partnerArt();
+    final name = isRohana ? 'PUAN ROHANA' : widget.partnerName.toUpperCase();
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,7 +472,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
         children: [
           seat('Puan Rohana', LisanTheme.rohanaArt, (LisanTheme.rohana.bg, LisanTheme.rohana.fg), c.speakingWho == 'interlocutor'),
           seat('Encik Hafiz', LisanTheme.hafizArt, (LisanTheme.hafiz.bg, LisanTheme.hafiz.fg), false),
-          seat('Aina · ${widget.personality}', LisanTheme.ainaArt, (LisanTheme.aina.bg, LisanTheme.aina.fg), c.speakingWho == 'partner'),
+          seat('${widget.partnerName} · ${widget.personality}', _partnerArt(), (LisanTheme.aina.bg, LisanTheme.aina.fg), c.speakingWho == 'partner'),
           seat('You', null, (LisanTheme.primary, Colors.white), c.speakingWho == 'student', isStudent: true),
         ],
       ),

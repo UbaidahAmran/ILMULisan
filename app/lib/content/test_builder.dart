@@ -25,29 +25,42 @@ class TestBuilder {
     final prefs = await SharedPreferences.getInstance();
     final seen = _loadSeen(prefs);
 
-    // ---- Part 1: one fresh question per group ----
-    final questions = <String>[];
+    // ---- Part 1: paired format — one set of questions for Candidate A
+    // (3) and one for Candidate B (2), one per group each ----
+    final questionsA = <String>[];
+    final questionsB = <String>[];
     final newSeen = <String>[];
     for (final group in const ['home', 'routine', 'interests']) {
       final items = bank.part1Groups[group] ?? const <Part1Question>[];
       if (items.isEmpty) continue;
-      final pick = _pickFresh<Part1Question>(
-        items,
-        seen['part1'] ?? [],
-        (q) => q.id,
-      );
-      questions.add(pick.q);
-      newSeen.add(pick.id);
+      final a = _pickFresh<Part1Question>(items, seen['part1'] ?? [], (q) => q.id);
+      questionsA.add(a.q);
+      newSeen.add(a.id);
+      // B gets 2 questions total: home + one of routine/interests.
+      if (group == 'home' || group == 'routine') {
+        final bItems = items.where((q) => q.id != a.id).toList();
+        if (bItems.isNotEmpty) {
+          final b = bItems[Random().nextInt(bItems.length)];
+          questionsB.add(b.q);
+          newSeen.add(b.id);
+        }
+      }
     }
 
-    // ---- Part 2 & 3: theme-matched when the coach picked a theme ----
-    final card = _pickThemed<Part2Card>(
-      bank.part2,
-      themeId,
-      seen['part2'] ?? [],
-      (c) => c.id,
-      (c) => c.theme,
-    );
+    // ---- Part 2: paired — two cards (A's and B's), different topics ----
+    final pickedCards = <Part2Card>[];
+    while (pickedCards.length < 2) {
+      final card = _pickThemed<Part2Card>(
+        bank.part2,
+        themeId,
+        [...seen['part2'] ?? [], ...pickedCards.map((c) => c.id)],
+        (c) => c.id,
+        (c) => c.theme,
+      );
+      pickedCards.add(card);
+    }
+
+    // ---- Part 3: one task ----
     final task = _pickThemed<Part3Task>(
       bank.part3,
       themeId,
@@ -58,16 +71,23 @@ class TestBuilder {
 
     await _recordSeen(prefs, {
       'part1': newSeen,
-      'part2': [card.id],
+      'part2': pickedCards.map((c) => c.id).toList(),
       'part3': [task.id],
     });
 
     return {
-      'part1': {'questions': questions},
+      'part1': {'questionsA': questionsA, 'questionsB': questionsB},
       'part2': {
-        'topic': card.topic,
-        'prompts': card.prompts,
-        'responseQ': card.responseQ,
+        'cardA': {
+          'topic': pickedCards[0].topic,
+          'prompts': pickedCards[0].prompts,
+          'responseQ': pickedCards[0].responseQ,
+        },
+        'cardB': {
+          'topic': pickedCards[1].topic,
+          'prompts': pickedCards[1].prompts,
+          'responseQ': pickedCards[1].responseQ,
+        },
       },
       'part3': {
         'situation': task.situation,

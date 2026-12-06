@@ -85,12 +85,16 @@ class Api {
   }
 
   /// POST /api/tts: text → mp3 bytes.
-  static Future<Uint8List> tts(String text, String speaker) async {
+  static Future<Uint8List> tts(String text, String speaker, [String? partnerName]) async {
     final res = await http
         .post(
           Uri.parse('$baseUrl/api/tts'),
           headers: _headers,
-          body: jsonEncode({'text': text, 'speaker': speaker}),
+          body: jsonEncode({
+            'text': text,
+            'speaker': speaker,
+            if (speaker == 'partner' && partnerName != null) 'partnerName': partnerName,
+          }),
         )
         .timeout(_timeout);
     if (res.statusCode != 200) {
@@ -120,6 +124,28 @@ class Api {
             'secondsLeft': secondsLeft,
             'followUpsUsed': followUpsUsed,
             'partnerPersonality': partnerPersonality,
+            'history': history ?? [],
+          }),
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      throw _apiError('dex', res, res.body);
+    }
+    return DexDecision.fromJson(jsonDecode(res.body));
+  }
+
+  /// POST /api/dex/partner-move: Dex's pick of the partner's next move in
+  /// Part 3 (discussion or decision phase).
+  static Future<DexDecision> dexPartnerMove({
+    required String phase, // discussion | decision
+    List<Map<String, dynamic>>? history,
+  }) async {
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/api/dex/partner-move'),
+          headers: _headers,
+          body: jsonEncode({
+            'phase': phase,
             'history': history ?? [],
           }),
         )
@@ -199,16 +225,20 @@ class Api {
 }
 
 class DexDecision {
-  final String action; // follow_up | ask_more | steer_partner | move_on
+  final String action; // exam flow: follow_up|ask_more|steer_partner|move_on;
+                       // partner moves: respond_and_move_on|ask_A_direct_question|
+                       // challenge_A|agree_and_add|negotiate|ask_reason
   final String reason;
   final String source; // rule | ai | guardrail
+  final String? cue; // partner-move cue (what B should do), else null
 
-  const DexDecision({required this.action, required this.reason, required this.source});
+  const DexDecision({required this.action, required this.reason, required this.source, this.cue});
 
   factory DexDecision.fromJson(Map<String, dynamic> json) => DexDecision(
         action: json['action'] as String,
         reason: json['reason'] as String,
         source: json['source'] as String,
+        cue: json['cue'] as String?,
       );
 }
 

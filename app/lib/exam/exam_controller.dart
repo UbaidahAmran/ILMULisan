@@ -6,11 +6,17 @@ import '../services/api.dart';
 import '../services/voice.dart';
 
 /// The exam state machine. Fixed structure in code; AI only for Dex's
-/// decisions and Puan Rohana's/Aina's free lines. Every AI failure falls
-/// back to a stock line or rule default — the exam never gets stuck.
+/// decisions, Puan Rohana's free lines and the partner's turns. Every AI
+/// failure falls back to a stock line or rule default — the exam never
+/// gets stuck.
+///
+/// Paired format (SPM interlocutor frame): Candidate A = the student,
+/// Candidate B = the chosen classmate partner. Only Candidate A's lines
+/// are marked.
 class ExamController extends ChangeNotifier {
   // ---- exam content (injected by the test builder) ----
   final Map<String, dynamic> test;
+  final String partnerName; // Candidate B's name (e.g. "Aina")
   final String partnerPersonality; // chatty | average | shy
   final bool silentMode; // type only, no mic
 
@@ -40,6 +46,7 @@ class ExamController extends ChangeNotifier {
 
   ExamController({
     required this.test,
+    this.partnerName = 'Aina',
     required this.partnerPersonality,
     required this.silentMode,
     required Voice voice,
@@ -59,23 +66,32 @@ class ExamController extends ChangeNotifier {
   // Fixed exam script — official wording, decided in code.
   // =================================================================
 
-  static const _p1Intro =
-      'Good morning. This is the speaking test for SPM 1119/3. '
-      'In Part One, I will ask you some questions about yourself. '
-      'Please answer clearly.';
+  // Paired-format interlocutor frame (SPM wording).
+  static const _p1Greeting =
+      'Good morning. My name is Puan Rohana, and this is my colleague, '
+      'Encik Hafiz. He will just be listening. We are going to ask you '
+      'some questions about yourselves.';
+  static const _askNameA = "What's your name?";
+  static const _askNameB = "And what's your name?";
+  static const _p1ToA = 'First, some questions for you.';
+  static const _p1ToB = 'Now, some questions for you.';
+  static const _p1ToA2 = 'Back to you.';
   static const _p2Intro =
-      'Thank you. Now Part Two. You will be given a topic to talk about. '
-      'You have twenty seconds to prepare, and about one minute to speak. '
-      'You may look at the card while you are speaking.';
+      'Thank you. Now Part Two. Each of you will talk on your own for '
+      'about a minute. You will also answer a short question about your '
+      "partner's talk. Here is your card.";
   static const _p2PrepDone = 'Your preparation time is over. Please begin.';
+  static const _p2BTurn = "Thank you. Now it's your turn. Here is your card.";
   static const _p2TimeUp =
       'Thank you. That is the end of Part Two.';
   static const _p3Lead =
       'Now Part Three. In this part, you and your partner will discuss a '
       'situation together. Here is the situation.';
+  static const _p3Talk =
+      'Now, talk to each other for about two minutes.';
   static const _p3Look =
-      'You have twenty seconds to look at the mind map. '
-      'Try to reach an agreement.';
+      'You have twenty seconds to look at the mind map.';
+  static const _p3Decide = 'Now you have about a minute to decide together.';
   static const _p3TimeUp =
       'Thank you. That is the end of the speaking test.';
   static const _askMoreLine =
@@ -97,6 +113,20 @@ class ExamController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Part 1 plan: A gets 3 questions (home, routine, interests), B gets 2,
+  // then A gets one final question. Dex's follow-up check runs after each
+  // A answer only — B's answers just pass the turn on.
+  List<String> get _questionsA => _p1List('questionsA');
+  List<String> get _questionsB => _p1List('questionsB');
+  List<String> _p1List(String key) {
+    final raw = (test['part1'] as Map<String, dynamic>?)?[key];
+    if (raw is List) return raw.cast<String>();
+    // legacy single-set tests
+    final single = (test['part1'] as Map<String, dynamic>?)?['questions'];
+    if (single is List && key == 'questionsA') return single.cast<String>();
+    return const [];
+  }
+
   Future<void> start() async {
     phase = 'speaking';
     notifyListeners();
@@ -109,24 +139,66 @@ class ExamController extends ChangeNotifier {
       return;
     }
     _logScript('Exam starts — Part 1: Interview');
-    await _sayInterlocutor(_p1Intro);
+    await _sayInterlocutor(_p1Greeting);
     part = 1;
     qIndex = 0;
     followUpsUsed = 0;
     _partStart = DateTime.now();
     _startTimer();
+
+    // Names: A then B (the partner says its own name).
+    await _sayInterlocutor(_askNameA);
+    await _waitForStudentAnswer();
+    await _sayInterlocutor(_askNameB);
+    await _sayPartnerName();
+    await _sayInterlocutor(_p1ToA);
     await _askNextP1Question();
   }
 
+  /// The partner states its name (one short scripted line).
+  Future<void> _sayPartnerName() async {
+    await _sayPartnerFixed('My name is $partnerName.');
+  }
+
   Future<void> _askNextP1Question() async {
-    final questions = (test['part1']['questions'] as List).cast<String>();
-    if (qIndex >= questions.length) {
-      await _finishPart1();
+    final bCount = _questionsB.length;
+    // Sequence: A's questions 0..2, then B's 0..bCount-1, then A's last.
+    if (qIndex < _questionsA.length - 1) {
+      await _askA(_questionsA[qIndex]);
       return;
     }
+    final bIndex = qIndex - (_questionsA.length - 1);
+    if (bIndex < bCount) {
+      await _askB(_questionsB[bIndex]);
+      return;
+    }
+    if (qIndex == _questionsA.length + bCount - 1) {
+      // A's final question
+      await _sayInterlocutor(_p1ToA2);
+      await _askA(_questionsA.last);
+      return;
+    }
+    await _finishPart1();
+  }
+
+  Future<void> _askA(String question) async {
     phase = 'awaiting_answer';
     notifyListeners();
-    await _sayInterlocutor(questions[qIndex]);
+    await _sayInterlocutor(question);
+    // The student's answer goes through studentAnswered() -> Dex.
+  }
+
+  Future<void> _askB(String question) async {
+    phase = 'speaking';
+    notifyListeners();
+    if (qIndex == _questionsA.length - 1) {
+      await _sayInterlocutor(_p1ToB); // B's first question
+    }
+    await _sayInterlocutor(question);
+    // B answers (Dex not consulted): 1-2 lines in character.
+    await _sayPartnerFixed(null);
+    qIndex++;
+    await _askNextP1Question();
   }
 
   Future<void> _finishPart1() async {
@@ -150,20 +222,35 @@ class ExamController extends ChangeNotifier {
     await _beginPart2Core();
   }
 
+  Map<String, dynamic> get _cardA {
+    final p2 = test['part2'] as Map<String, dynamic>;
+    return (p2['cardA'] as Map<String, dynamic>?) ??
+        p2; // legacy single-card tests
+  }
+
+  Map<String, dynamic> get _cardB {
+    final p2 = test['part2'] as Map<String, dynamic>;
+    final cardB = p2['cardB'] as Map<String, dynamic>?;
+    return cardB ?? _cardA;
+  }
+
+  /// The card currently in play: A's card during A's turn, B's during B's.
+  bool _isBTurn = false;
+
   Future<void> _beginPart2Core() async {
-    final card = test['part2'] as Map<String, dynamic>;
-    cueCardTopic = card['topic'] as String;
+    _isBTurn = false;
+    cueCardTopic = _cardA['topic'] as String?;
     notifyListeners();
     part = 2;
     followUpsUsed = 0;
-    _logScript('Part 2 begins: Long turn — 20 s preparation');
+    _logScript("Part 2 begins: A's card — 20 s preparation");
     _partStart = DateTime.now().add(const Duration(seconds: -20)); // prep counts
     _startTimer();
 
     // 20 s preparation (code, never AI)
     await Future.delayed(const Duration(seconds: 20));
     if (!_running) return;
-    _logScript('Preparation time over — speaking begins');
+    _logScript('Preparation time over — A speaks');
     phase = 'awaiting_answer';
     notifyListeners();
     await _sayInterlocutor(_p2PrepDone);
@@ -171,27 +258,52 @@ class ExamController extends ChangeNotifier {
 
   Future<void> _finishPart2() async {
     _stopTimer();
-    _logScript('Part 2 ends');
-    phase = 'speaking';
-    notifyListeners();
-    // Rounding-off question from the cue card itself: Dex has no call to
-    // make here — the code asks it.
-    _logScript('Rounding-off question (fixed script)');
-    await _sayInterlocutor(_p2RoundingOff);
-    // Actually wait for the student's short answer before ending the part.
-    await _waitForStudentAnswer();
-    await _sayInterlocutor(_p2TimeUp);
-
-    if (onlyPart == 2) {
-      phase = 'finished';
+    if (_isBTurn) {
+      // A just answered B's response question: Part 2 complete.
+      _logScript('Part 2 ends');
+      phase = 'speaking';
       notifyListeners();
+      await _sayInterlocutor(_p2TimeUp);
+      if (onlyPart == 2) {
+        phase = 'finished';
+        notifyListeners();
+        return;
+      }
+      await _sayInterlocutor(_p3Lead);
+      await _sayInterlocutor(_p3Situation);
+      await _sayInterlocutor(_p3Look);
+      await _sayInterlocutor(_p3Talk);
+      await _beginPart3Core();
       return;
     }
-    await _sayInterlocutor(_p3Lead);
-    await _sayInterlocutor(_p3Situation);
-    await _sayInterlocutor(_p3Look);
-    await _beginPart3Core();
+
+    // A finished the long turn: B answers A's card response_q.
+    _logScript("B answers A's response question (fixed script)");
+    phase = 'speaking';
+    notifyListeners();
+    await _sayInterlocutor(_aCardResponseQ);
+    await _sayPartnerAnswerCard();
+
+    // B's turn: show B's card, then B's long turn (5-6 sentences).
+    _isBTurn = true;
+    cueCardTopic = _cardB['topic'] as String?;
+    notifyListeners();
+    _logScript("B's card — B's long turn");
+    await _sayInterlocutor(_p2BTurn);
+    await _sayPartnerLongTurn();
+    // A answers B's card response_q, then the part ends.
+    _logScript("A answers B's response question (fixed script)");
+    phase = 'speaking';
+    notifyListeners();
+    await _sayInterlocutor(_bCardResponseQ);
+    await _waitForStudentAnswer();
+    await _finishPart2();
   }
+
+  String get _aCardResponseQ =>
+      _cardA['responseQ'] as String? ?? 'Do you think your friends would enjoy that too?';
+  String get _bCardResponseQ =>
+      _cardB['responseQ'] as String? ?? 'Do you think your partner made good points?';
 
   Completer<void>? _answerCompleter;
 
@@ -228,35 +340,96 @@ class ExamController extends ChangeNotifier {
     await _partnerOpens();
   }
 
+  /// Dex picks B's next move (respond_and_move_on | ask_A_direct_question |
+  /// challenge_A; rules first, AI for hard calls). Falls back to
+  /// respond_and_move_on on any failure.
+  Future<String> _dexPartnerMove() async {
+    try {
+      final move = await Api.dexPartnerMove(
+        phase: 'discussion',
+        history: _historyForApi(),
+      );
+      dexLog.add(DexLogEntry(DateTime.now(), move));
+      notifyListeners();
+      return move.cue ?? 'Reply briefly to Candidate A, then bring up another option from the mind map.';
+    } catch (_) {
+      final fallback = const DexDecision(
+        action: 'respond_and_move_on',
+        reason: 'network',
+        source: 'guardrail',
+      );
+      dexLog.add(DexLogEntry(DateTime.now(), fallback));
+      notifyListeners();
+      return 'Reply briefly to Candidate A, then bring up another option from the mind map.';
+    }
+  }
+
   String get _p3Situation =>
       (test['part3'] as Map<String, dynamic>)['situation'] as String? ?? '';
 
-  /// Rounding-off question from the Part 2 card (falls back to a stock
-  /// line if a hand-built test lacks it).
-  String get _p2RoundingOff =>
-      (test['part2'] as Map<String, dynamic>)['responseQ'] as String? ??
-      'Do you think your friends would enjoy that too?';
-
   Future<void> _partnerOpens() async {
-    partnerTurn = 1; // Aina opens: exchange 1 of 3
+    partnerTurn = 1;
     phase = 'awaiting_answer';
     notifyListeners();
     await _sayPartner(null);
   }
 
-  Future<void> _finishPart3() async {
-    _stopTimer();
-    _logScript('Part 3 ends — discussion over');
-    // Fixed script close: the decision question, one answer, the further
-    // question, one answer, then the test close.
+  /// Part 3 exchange flow: A answers -> Dex picks B's move -> B speaks ->
+  /// A answers. After 2 exchanges, the decision phase begins.
+  Future<void> _handlePart3Exchange() async {
+    if (secondsLeft < 25 || partnerTurn >= 2) {
+      await _beginDecisionPhase();
+      return;
+    }
+    // Dex directs B's move for this exchange.
+    final cue = await _dexPartnerMove();
+    partnerTurn++;
+    phase = 'awaiting_answer';
+    notifyListeners();
+    await _sayPartner(cue);
+  }
+
+  Future<void> _beginDecisionPhase() async {
+    _logScript('Decision phase — one minute to decide together');
     phase = 'speaking';
     notifyListeners();
+    await _sayInterlocutor(_p3Decide);
+
+    // Dex picks B's decision move (agree_and_add | negotiate | ask_reason).
+    String cue;
+    try {
+      final move = await Api.dexPartnerMove(
+        phase: 'decision',
+        history: _historyForApi(),
+      );
+      dexLog.add(DexLogEntry(DateTime.now(), move));
+      notifyListeners();
+      cue = move.cue ?? "Agree with Candidate A's choice and add one short supporting reason.";
+    } catch (_) {
+      cue = "Agree with Candidate A's choice and add one short supporting reason.";
+    }
+    await _sayPartner(cue);
+
+    // decision_q -> A answers -> B concludes -> further_q to both ->
+    // "Do you agree?" -> A answers -> end.
     _logScript('Decision question (fixed script)');
     await _sayInterlocutor(_p3DecisionQ);
     await _waitForStudentAnswer();
-    _logScript('Further question (fixed script)');
+
+    _logScript('Partner concludes');
+    await _sayPartnerFixed('So, we agree on this one. $partnerName, do you agree too?');
+
+    _logScript('Further question to A (fixed script)');
     await _sayInterlocutor(_p3FurtherQ);
     await _waitForStudentAnswer();
+
+    _logScript('Further question to B (fixed script)');
+    await _sayPartnerAnswerCard();
+
+    await _sayInterlocutor('Do you agree?');
+    await _waitForStudentAnswer();
+
+    _stopTimer();
     _logScript('Speaking test over');
     phase = 'finished';
     notifyListeners();
@@ -381,22 +554,10 @@ class ExamController extends ChangeNotifier {
     } else if (part == 2) {
       await _finishPart2();
     } else {
-      await _finishPart3();
+      await _beginDecisionPhase();
     }
   }
 
-  Future<void> _handlePart3Exchange() async {
-    // Finish after Aina's turn 3 and the student's reply to it.
-    if (secondsLeft < 15 || partnerTurn >= 3) {
-      await _finishPart3();
-      return;
-    }
-    partnerTurn++; // the student just answered exchange N; Aina speaks N+1
-    // After the student speaks, Aina responds; then it's the student's turn.
-    phase = 'awaiting_answer';
-    notifyListeners();
-    await _sayPartner(null);
-  }
 
   // =================================================================
   // Speaking helpers — every AI failure has a stock fallback.
@@ -443,36 +604,84 @@ class ExamController extends ChangeNotifier {
     await _sayInterlocutor(line);
   }
 
+  /// The partner's discussion turn: /api/turn with the move as the cue.
+  /// Dex's cue shapes the line; every AI failure keeps a stock fallback.
   Future<void> _sayPartner(String? cue) async {
+    await _sayPartnerTurn(part: 3, cue: cue);
+  }
+
+  /// The partner answers a response/decision question about a talk: a
+  /// short 1-2 sentence reaction in character.
+  Future<void> _sayPartnerAnswerCard() async {
+    await _sayPartnerTurn(part: 2, partnerTask: 'answer_card');
+  }
+
+  /// Candidate B's own long turn: 5-6 sentences on B's card.
+  Future<void> _sayPartnerLongTurn() async {
+    final card = _cardB;
+    final topic = card['topic'] as String? ?? '';
+    final prompts = (card['prompts'] as List?)?.cast<String>() ?? const <String>[];
+    // A fixed cue describing B's task — the model fills in the content.
+    final cue = 'Give your long turn about "$topic". Cover these prompts: '
+        '${prompts.join('; ')}. Speak 5-6 sentences, then stop.';
+    await _sayPartnerTurn(part: 2, cue: cue);
+  }
+
+  /// A scripted partner line (name, conclusions) — spoken as-is.
+  Future<void> _sayPartnerFixed(String? line) async {
+    final text = line ?? "I think that's a good point. What do you think?";
+    speakingWho = 'partner';
+    phase = 'speaking';
+    notifyListeners();
+    transcript.add(ExamLine('partner', part, text));
+    notifyListeners();
+    if (_canHear) {
+      await _voice.say(text, 'partner', partnerName).catchError((_) {});
+    }
+    speakingWho = null;
+    if (_timeUp) {
+      await _endCurrentPart();
+      return;
+    }
+    phase = 'awaiting_answer';
+    notifyListeners();
+  }
+
+  /// Shared partner-turn machinery: /api/turn with the partner's name,
+  /// personality and optional cue; stock fallback on failure.
+  Future<void> _sayPartnerTurn({required int part, String? cue, String? partnerTask}) async {
     speakingWho = 'partner';
     phase = 'speaking';
     notifyListeners();
     String line;
     try {
-      line = await Api.turn(
-        role: 'partner',
-        part: 3,
-        context: {
+      final context = <String, dynamic>{
+        'partnerName': partnerName,
+        'personality': partnerPersonality,
+        if (part == 3) ...{
           'situation': (test['part3'] as Map<String, dynamic>)['situation'],
           'options': (test['part3'] as Map<String, dynamic>)['options'],
-          // Aina's turn number starts at 1 (the backend rejects 0);
-          // partnerTurn counts completed exchanges before this one.
           'partnerTurn': partnerTurn + 1,
-          'personality': partnerPersonality,
-          if (cue != null) 'cue': cue,
         },
+        if (partnerTask != null) 'partnerTask': partnerTask,
+        if (cue != null) 'cue': cue,
+      };
+      line = await Api.turn(
+        role: 'partner',
+        part: part,
+        context: context,
         history: _historyForApi(),
       );
     } catch (_) {
-      line = "I think that's a good point. Which option do you prefer?"; // stock fallback
+      line = cue ?? "I think that's a good point. What do you think?"; // stock fallback
     }
-    transcript.add(ExamLine('partner', 3, line));
+    transcript.add(ExamLine('partner', part, line));
     notifyListeners();
     if (_canHear) {
-      await _voice.say(line, 'partner').catchError((_) {});
+      await _voice.say(line, 'partner', partnerName).catchError((_) {});
     }
     speakingWho = null;
-    // If the clock ran out while Aina was speaking, end the part now
+    // If the clock ran out while B was speaking, end the part now
     // instead of handing the turn back.
     if (_timeUp) {
       await _endCurrentPart();
@@ -618,7 +827,7 @@ class ExamController extends ChangeNotifier {
     } else if (part == 2) {
       await _finishPart2();
     } else {
-      await _finishPart3();
+      await _beginDecisionPhase();
     }
   }
 
