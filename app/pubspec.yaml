@@ -64,9 +64,10 @@ flutter:
   # font in the material Icons class.
   uses-material-design: true
 
-  # Character art and the app logo.
+  # Character art, the app logo, and the SPM question bank.
   assets:
     - assets/characters/
+    - assets/bank/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../content/bank.dart';
 import '../content/test_builder.dart';
 import '../services/api.dart';
 import 'coach_pick.dart';
@@ -89,14 +90,15 @@ class _HomeScreenState extends State<HomeScreen> {
   List<String> _themesPractised() => const ['People & Culture', 'Health & Environment'];
 
   Future<void> _startFullTest() async {
-    final test = await TestBuilder.build();
-    if (!mounted) return;
+    // Coach's pick: when Coach Lis chose a theme, the P2/P3 items match it.
     final pick = await CoachPick.load();
+    final themeId = await _themeIdForName(pick?.theme);
+    final test = await TestBuilder.build(themeId: themeId);
     if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ExamRoomScreen(
-          test: pick?.applyTo(test) ?? test,
+          test: test,
           personality: pick?.personality ?? 'average',
           silentMode: false,
         ),
@@ -104,8 +106,20 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Coach Lis speaks theme *names* ("Science & Technology"); the bank
+  /// keys them by id. Resolve via the bank itself.
+  Future<String?> _themeIdForName(String? name) async {
+    if (name == null) return null;
+    final bank = await QuestionBank.load();
+    for (final entry in bank.themes.entries) {
+      if (entry.value.toLowerCase() == name.toLowerCase()) return entry.key;
+    }
+    return null;
+  }
+
   Future<void> _startPart(int part) async {
-    final test = await TestBuilder.build();
+    final themeId = await _themeIdForName(_pick?.theme);
+    final test = await TestBuilder.build(themeId: themeId);
     if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(

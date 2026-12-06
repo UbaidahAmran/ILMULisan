@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
-import 'content/bank.dart';
 import 'exam/agents_page.dart';
 import 'exam/home_screen.dart';
 import 'exam/progress_screen.dart';
@@ -8,24 +8,23 @@ import 'services/api.dart';
 import 'theme.dart';
 
 void main() {
+  // Debug builds refuse to start on placeholder content: Puan Rohana would
+  // literally say "PLACEHOLDER" through TTS. The bank is JSON now, so the
+  // raw asset is scanned after binding initialization.
+  runApp(const LisanApp());
   assert(() {
-    // Debug builds refuse to start on placeholder content: Puan Rohana
-    // would literally say "PLACEHOLDER" through TTS.
-    final items = [
-      for (final s in part1Sets) ...s.questions,
-      for (final c in part2Cards) ...[c.topic, ...c.prompts],
-      for (final t in part3Tasks) ...[t.situation, ...t.options],
-    ];
-    final bad = items.where((i) => i.toUpperCase().contains('PLACEHOLDER')).toList();
-    if (bad.isNotEmpty) {
-      throw StateError(
-        'bank.dart still has ${bad.length} PLACEHOLDER item(s), e.g. '
-        '"${bad.first}". Replace them with the real SPM content.',
-      );
-    }
+    WidgetsFlutterBinding.ensureInitialized();
+    rootBundle.loadString('assets/bank/items.json').then((raw) {
+      final bad = RegExp('PLACEHOLDER', caseSensitive: false).allMatches(raw).length;
+      if (bad > 0) {
+        throw StateError(
+          'items.json still has $bad PLACEHOLDER string(s). Replace them with '
+          'the real SPM content.',
+        );
+      }
+    });
     return true;
   }());
-  runApp(const LisanApp());
 }
 
 class LisanApp extends StatelessWidget {

@@ -70,9 +70,11 @@ class ExamController extends ChangeNotifier {
   static const _p2PrepDone = 'Your preparation time is over. Please begin.';
   static const _p2TimeUp =
       'Thank you. That is the end of Part Two.';
-  static const _p3Intro =
+  static const _p3Lead =
       'Now Part Three. In this part, you and your partner will discuss a '
-      'situation together. You have twenty seconds to look at the mind map. '
+      'situation together. Here is the situation.';
+  static const _p3Look =
+      'You have twenty seconds to look at the mind map. '
       'Try to reach an agreement.';
   static const _p3TimeUp =
       'Thank you. That is the end of the speaking test.';
@@ -172,9 +174,10 @@ class ExamController extends ChangeNotifier {
     _logScript('Part 2 ends');
     phase = 'speaking';
     notifyListeners();
-    // Rounding-off question: Dex has no call to make here — the code asks it.
+    // Rounding-off question from the cue card itself: Dex has no call to
+    // make here — the code asks it.
     _logScript('Rounding-off question (fixed script)');
-    await _sayInterlocutor(_roundingOffStock);
+    await _sayInterlocutor(_p2RoundingOff);
     // Actually wait for the student's short answer before ending the part.
     await _waitForStudentAnswer();
     await _sayInterlocutor(_p2TimeUp);
@@ -184,7 +187,9 @@ class ExamController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _sayInterlocutor(_p3Intro);
+    await _sayInterlocutor(_p3Lead);
+    await _sayInterlocutor(_p3Situation);
+    await _sayInterlocutor(_p3Look);
     await _beginPart3Core();
   }
 
@@ -204,7 +209,9 @@ class ExamController extends ChangeNotifier {
   Future<void> _beginPart3() async {
     phase = 'speaking';
     notifyListeners();
-    await _sayInterlocutor(_p3Intro);
+    await _sayInterlocutor(_p3Lead);
+    await _sayInterlocutor(_p3Situation);
+    await _sayInterlocutor(_p3Look);
     await _beginPart3Core();
   }
 
@@ -221,7 +228,14 @@ class ExamController extends ChangeNotifier {
     await _partnerOpens();
   }
 
-  static const _roundingOffStock = 'Thank you. Do you think your friends would enjoy that too?';
+  String get _p3Situation =>
+      (test['part3'] as Map<String, dynamic>)['situation'] as String? ?? '';
+
+  /// Rounding-off question from the Part 2 card (falls back to a stock
+  /// line if a hand-built test lacks it).
+  String get _p2RoundingOff =>
+      (test['part2'] as Map<String, dynamic>)['responseQ'] as String? ??
+      'Do you think your friends would enjoy that too?';
 
   Future<void> _partnerOpens() async {
     partnerTurn = 1; // Aina opens: exchange 1 of 3
@@ -232,11 +246,30 @@ class ExamController extends ChangeNotifier {
 
   Future<void> _finishPart3() async {
     _stopTimer();
-    _logScript('Part 3 ends — speaking test over');
+    _logScript('Part 3 ends — discussion over');
+    // Fixed script close: the decision question, one answer, the further
+    // question, one answer, then the test close.
+    phase = 'speaking';
+    notifyListeners();
+    _logScript('Decision question (fixed script)');
+    await _sayInterlocutor(_p3DecisionQ);
+    await _waitForStudentAnswer();
+    _logScript('Further question (fixed script)');
+    await _sayInterlocutor(_p3FurtherQ);
+    await _waitForStudentAnswer();
+    _logScript('Speaking test over');
     phase = 'finished';
     notifyListeners();
     await _sayInterlocutor(_p3TimeUp);
   }
+
+  String get _p3DecisionQ =>
+      (test['part3'] as Map<String, dynamic>)['decisionQ'] as String? ??
+      'So, which option have you and your partner decided on?';
+
+  String get _p3FurtherQ =>
+      (test['part3'] as Map<String, dynamic>)['furtherQ'] as String? ??
+      'Why do you think that is the best choice?';
 
   /// True once the whole test has ended — the UI then offers the report.
   bool get isFinished => phase == 'finished';

@@ -1,0 +1,85 @@
+{
+  "_note": "Original practice items written in the SPM English Speaking (1119/3) format. Themes follow the KSSM English themes. Add items freely; ids must be unique.",
+  "themes": {
+    "people_culture": "People & Culture",
+    "health_environment": "Health & Environment",
+    "science_tech": "Science & Technology",
+    "consumerism_finance": "Consumerism & Financial Awareness"
+  },
+  "part1": {
+    "home": [
+      {"id": "p1h01", "q": "Where do you live?"},
+      {"id": "p1h02", "q": "Can you tell us about your hometown?"},
+      {"id": "p1h03", "q": "What do you like most about the area where you live?"},
+      {"id": "p1h04", "q": "Who do you live with?"},
+      {"id": "p1h05", "q": "How long have you lived in your neighbourhood?"},
+      {"id": "p1h06", "q": "Is there anything you would like to change about your neighbourhood?"}
+    ],
+    "routine": [
+      {"id": "p1r01", "q": "How do you usually travel to school?"},
+      {"id": "p1r02", "q": "What do you usually do after school?"},
+      {"id": "p1r03", "q": "What is your favourite day of the week? Why?"},
+      {"id": "p1r04", "q": "How do you usually spend your weekends?"},
+      {"id": "p1r05", "q": "What time do you usually wake up on school days?"},
+      {"id": "p1r06", "q": "What is your favourite subject? Why?"},
+      {"id": "p1r07", "q": "Do you take part in any co-curricular activities?"},
+      {"id": "p1r08", "q": "How do you usually prepare for your exams?"}
+    ],
+    "interests": [
+      {"id": "p1i01", "q": "What kind of music do you enjoy?"},
+      {"id": "p1i02", "q": "Tell us about a food you really like."},
+      {"id": "p1i03", "q": "What do you like to do during the school holidays?"},
+      {"id": "p1i04", "q": "Do you prefer reading books or watching videos? Why?"},
+      {"id": "p1i05", "q": "Tell us about a place you would like to visit."},
+      {"id": "p1i06", "q": "What sport do you enjoy watching or playing?"},
+      {"id": "p1i07", "q": "Do you like cooking? Why or why not?"},
+      {"id": "p1i08", "q": "What is your favourite festival? Why?"},
+      {"id": "p1i09", "q": "How do you usually relax after a busy day?"},
+      {"id": "p1i10", "q": "Do you prefer spending time indoors or outdoors? Why?"}
+    ]
+  },
+  "part2": [
+    {"id": "p2pc01", "theme": "people_culture", "topic": "Talk about a person you admire.", "prompts": ["who the person is", "how you know about them", "what they have done", "why you admire them"], "response_q": "Would you like to meet this person? Why or why not?"},
+    {"id": "p2pc02", "theme": "people_culture", "topic": "Talk about a festival you enjoy celebrating.", "prompts": ["what the festival is", "how you celebrate it", "who you celebrate it with", "why you enjoy it"], "response_q": "Would you like to celebrate this festival? Why or why not?"},
+    {"id": "p2pc03", "theme": "people_culture", "topic": "Talk about a memorable school event.", "prompts": ["what the event was", "when it happened", "what you did", "why you remember it"], "response_q": "Would you like to take part in an event like this? Why or why not?"},
+    {"id": "p2pc04", "theme": "people_culture", "topic": "Talk about a family tradition.", "prompts": ["what the tradition is", "when it takes place", "who takes part", "why it is important to your family"], "response_q": "Do you think family traditions are still important today? Why?"},
+    {"id": "p2pc05", "theme": "people_culture", "topic": "Talk about a friend you can always depend on.", "prompts": ["who your friend is", "how you met", "what you do together", "why you can depend on them"], "response_q": "Is it easy to make good friends at school? Why or why not?"},
+    {"id": "p2pc06", "theme": "people_culture", "topic": "Talk about a time you helped someone.", "prompts": ["who you helped", "what the problem was", "what you did", "how you felt afterwards"], "response_q": "Do you enjoy helping other people? Why?"},
+    {"id": "p2he01", "theme": "health_environment", "topic": "Talk about a healthy habit you have.", "prompts": ["what the habit is", "when you started it", "how you keep it up", "how it helps you"], "response_q": "Is it easy for teenagers to stay healthy? Why or why not?"},
+    {"id": "p2he02", "theme": "health_environment", "topic": "Talk about your favourite meal of the day.", "prompts": ["which meal it is", "what you usually eat", "who you eat with", "why it is your favourite"], "response_q": "Do you think breakfast is the most important meal of the day? Why?"},
+    {"id": "p2he03", "theme": "health_environment", "topic": "Talk about a place in nature you enjoy.", "prompts": ["where it is", "how you get there", "what you do there", "why you enjoy it"], "response_q": "Would you like to visit this place? Why or why not?"},
+    {"id": "p2he04", "theme": "health_environment", "topic": "Talk about something you do to protect the environment.", "prompts": ["what you do", "when you started", "who does it with you", "why it matters"], "response_q": "Do you think students care enough about the environment? Why?"},
+    {"id": "p2he05", "theme": "health_environment", "topic": "Talk about a sport or physical activity you enjoy.", "prompts": ["what the activity is", "where you do it", "how often you do it", "why you enjoy it"], "response_q": "Would you like to try this activity? Why or why not?"},
+    {"id": "p2he06", "theme": "health_environment", "topic": "Talk about a time you felt stressed and how you dealt with it.", "prompts": ["what caused the stress", "how you felt", "what you did about it", "what you learned"], "response_q": "What do you usually do when you feel stressed?"},
+    {"id": "p2st01", "theme": "science_tech", "topic": "Talk about an app you use often.", "prompts": ["what the app is", "what you use it for", "how often you use it", "why it is useful"], "response_q": "Do you think teenagers spend too much time on apps? Why?"},
+    {"id": "p2st02", "theme": "science_tech", "topic": "Talk about a gadget you cannot live without.", "prompts": ["what the gadget is", "when you got it", "how you use it", "why it is important to you"], "response_q": "Would you like to own this gadget? Why or why not?"},
+    {"id": "p2st03", "theme": "science_tech", "topic": "Talk about how you use the internet for learning.", "prompts": ["which websites or videos you use", "what you learn", "how often you use them", "how they help you"], "response_q": "Is learning online better than learning in class? Why?"},
+    {"id": "p2st04", "theme": "science_tech", "topic": "Talk about a skill you would like to learn.", "prompts": ["what the skill is", "why you want to learn it", "how you would learn it", "how it could help you in the future"], "response_q": "Do you think this skill is easy to learn? Why or why not?"},
+    {"id": "p2st05", "theme": "science_tech", "topic": "Talk about an invention that changed people's lives.", "prompts": ["what the invention is", "how people lived before it", "how it is used today", "why it is important"], "response_q": "Which invention do you think is the most important? Why?"},
+    {"id": "p2st06", "theme": "science_tech", "topic": "Talk about how you stay safe online.", "prompts": ["what you do online", "what dangers there are", "what you do to stay safe", "what advice you would give others"], "response_q": "Do you think young people know enough about online safety? Why?"},
+    {"id": "p2cf01", "theme": "consumerism_finance", "topic": "Talk about something you saved money to buy.", "prompts": ["what you bought", "how long you saved", "how you saved the money", "how you felt when you bought it"], "response_q": "Is it easy for teenagers to save money? Why or why not?"},
+    {"id": "p2cf02", "theme": "consumerism_finance", "topic": "Talk about a shop or market you like to visit.", "prompts": ["where it is", "what it sells", "how often you go", "why you like it"], "response_q": "Do you prefer shopping online or in shops? Why?"},
+    {"id": "p2cf03", "theme": "consumerism_finance", "topic": "Talk about a time you made a smart choice with money.", "prompts": ["what the situation was", "what choices you had", "what you decided", "why it was a smart choice"], "response_q": "Should students have a part-time job? Why or why not?"},
+    {"id": "p2cf04", "theme": "consumerism_finance", "topic": "Talk about a gift you gave to someone.", "prompts": ["who you gave it to", "what the gift was", "why you chose it", "how they reacted"], "response_q": "Do you prefer giving or receiving gifts? Why?"},
+    {"id": "p2cf05", "theme": "consumerism_finance", "topic": "Talk about your dream job.", "prompts": ["what the job is", "why you want it", "what you need to do to get it", "how it can help others"], "response_q": "Would you like to do this job? Why or why not?"},
+    {"id": "p2cf06", "theme": "consumerism_finance", "topic": "Talk about a small business in your area.", "prompts": ["what the business is", "who runs it", "what it sells or offers", "why people go there"], "response_q": "Would you like to start your own business one day? Why?"}
+  ],
+  "part3": [
+    {"id": "p3pc01", "theme": "people_culture", "situation": "Your school wants to encourage students to read more. Here are some ideas.", "options": ["A reading corner in every class", "A school book fair", "A reading competition", "An e-book club", "A visit from an author", "A book swap day"], "decision_q": "Which idea do you think would be the most effective? Why?", "further_q": "Do you think teenagers today read less than before? Why?"},
+    {"id": "p3pc02", "theme": "people_culture", "situation": "Your school wants to help new students feel welcome. Here are some ideas.", "options": ["A buddy system", "A welcome day", "A club and society fair", "A school tour by prefects", "An online class group", "A friendly sports match"], "decision_q": "Which idea would help new students the most? Why?", "further_q": "Is it difficult to make friends in a new place? Why?"},
+    {"id": "p3pc03", "theme": "people_culture", "situation": "Your club wants to help elderly people in your community. Here are some ideas.", "options": ["Visiting an old folks' home", "Teaching them to use smartphones", "Helping to clean their homes", "Organising a health check day", "Collecting donations", "Cooking a meal together"], "decision_q": "Which idea do you think elderly people would appreciate the most? Why?", "further_q": "Do young people today show enough respect to older people? Why?"},
+    {"id": "p3pc04", "theme": "people_culture", "situation": "Your class wants to celebrate Teachers' Day. Here are some ideas.", "options": ["A class performance", "Handmade cards", "Video messages", "A lunch for the teachers", "A gift from the class", "A teachers versus students match"], "decision_q": "Which idea would be the most meaningful for your teachers? Why?", "further_q": "What do you think makes a good teacher? Why?"},
+    {"id": "p3he01", "theme": "health_environment", "situation": "Your school wants to help students live a healthier lifestyle. Here are some ideas.", "options": ["A weekly sports day", "Healthier food in the canteen", "A walk-to-school week", "Talks by a doctor", "A fitness app challenge", "A healthy cooking class"], "decision_q": "Which idea do you think students would enjoy the most? Why?", "further_q": "Is it the school's responsibility to keep students healthy? Why?"},
+    {"id": "p3he02", "theme": "health_environment", "situation": "Your school wants to become more eco-friendly. Here are some ideas.", "options": ["A school recycling centre", "Solar panels on the roof", "A no-plastic canteen", "A school vegetable garden", "A switch-off-the-lights campaign", "A walk or cycle to school day"], "decision_q": "Which idea would make the biggest difference? Why?", "further_q": "Can young people really help to protect the environment? Why?"},
+    {"id": "p3he03", "theme": "health_environment", "situation": "Your school wants to improve the canteen. Here are some ideas.", "options": ["More healthy food choices", "A longer break time", "Cashless payment", "More seats and tables", "A student food stall day", "Water refill stations"], "decision_q": "Which change do you think students would welcome the most? Why?", "further_q": "Should junk food be banned in schools? Why or why not?"},
+    {"id": "p3he04", "theme": "health_environment", "situation": "Students often feel stressed before exams. Here are some ways to help.", "options": ["Study groups", "Counselling sessions", "Short exercise breaks", "A study timetable", "Getting enough sleep", "Talking to family"], "decision_q": "Which way do you think works best? Why?", "further_q": "Do exams put too much pressure on students? Why?"},
+    {"id": "p3st01", "theme": "science_tech", "situation": "Many students spend too much time on their phones. Here are some ideas to help.", "options": ["Phone-free hours at home", "More outdoor activities", "A school sports club", "Screen-time limits on apps", "Family game nights", "Reading challenges"], "decision_q": "Which idea do you think would work best? Why?", "further_q": "Should phones be allowed in school? Why or why not?"},
+    {"id": "p3st02", "theme": "science_tech", "situation": "Your school wants to teach students to stay safe online. Here are some ideas.", "options": ["A talk on online safety", "Posters around the school", "An online quiz competition", "A workshop for parents", "A strong-password day", "A practice session on spotting scams"], "decision_q": "Which idea would teach students the most? Why?", "further_q": "Who is responsible for keeping young people safe online? Why?"},
+    {"id": "p3st03", "theme": "science_tech", "situation": "Your town wants to reduce electronic waste. Here are some ideas.", "options": ["E-waste collection bins", "Repair workshops", "Trade-in programmes", "An awareness campaign", "Donating old phones", "Buying longer-lasting products"], "decision_q": "Which idea would reduce e-waste the most? Why?", "further_q": "Do people replace their gadgets too often? Why?"},
+    {"id": "p3st04", "theme": "science_tech", "situation": "Your school wants students to use technology for learning. Here are some ideas.", "options": ["A coding club", "Laptops in every class", "Online quizzes for revision", "A school learning app", "Video lessons", "A robotics competition"], "decision_q": "Which idea would help students learn the most? Why?", "further_q": "Will technology replace teachers in the future? Why or why not?"},
+    {"id": "p3cf01", "theme": "consumerism_finance", "situation": "Your class wants to encourage students to manage their money well. Here are some ideas.", "options": ["A savings competition", "A talk by a bank officer", "A school market day", "A money-tracking app", "Budgeting lessons in class", "A second-hand book sale"], "decision_q": "Which idea would help students the most? Why?", "further_q": "Should parents give teenagers a monthly allowance? Why or why not?"},
+    {"id": "p3cf02", "theme": "consumerism_finance", "situation": "Your class is planning a one-day trip. Here are some ideas.", "options": ["A museum", "A science centre", "A beach clean-up", "A national park", "A factory visit", "A homestay village"], "decision_q": "Which trip would students enjoy and learn the most from? Why?", "further_q": "Are school trips worth the money? Why or why not?"},
+    {"id": "p3cf03", "theme": "consumerism_finance", "situation": "Your school is organising a career week. Here are some ideas.", "options": ["Talks by professionals", "Job shadowing", "A career quiz", "University visits", "Sharing sessions by former students", "Skills workshops"], "decision_q": "Which activity would help students the most? Why?", "further_q": "Should students choose a career for passion or for salary? Why?"},
+    {"id": "p3cf04", "theme": "consumerism_finance", "situation": "Your town wants more people to use public transport. Here are some ideas.", "options": ["Cheaper fares", "More bus routes", "Bicycle lanes", "Park-and-ride areas", "A transport app", "Student travel passes"], "decision_q": "Which idea would encourage people the most? Why?", "further_q": "Will cars become less important in the future? Why or why not?"}
+  ]
+}
