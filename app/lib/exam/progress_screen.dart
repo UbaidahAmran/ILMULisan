@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
 import 'progress_store.dart';
 import 'report_history.dart';
 
-/// Progress: streak, XP/level with badges, test counts, best overall band,
-/// band-over-time chart (tap a dot for that result), Encik Hafiz's latest
-/// vs before. All from on-phone storage.
+/// Progress, matched to the design: level bar, metrics grid, band-over-time
+/// chart (tap a dot), Encik Hafiz latest-vs-before, exam rooms.
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({super.key});
 
@@ -25,6 +25,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
   Future<void> _load() async {
     final xp = await ProgressStore.xp();
     final (level, levelName, emoji) = ProgressStore.levelFor(xp);
+    final hafiz = await ProgressStore.hafizBands();
     final snap = _Snapshot(
       xp: xp,
       level: level,
@@ -37,8 +38,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
       practices: await ProgressStore.partPractices(),
       bestBand: await ProgressStore.bestOverallBand(),
       bandHistory: await ProgressStore.bandHistory(),
-      hafizLatest: (await ProgressStore.hafizBands()).latest,
-      hafizBefore: (await ProgressStore.hafizBands()).before,
+      hafizLatest: hafiz.latest,
+      hafizBefore: hafiz.before,
     );
     if (mounted) setState(() => _snap = snap);
   }
@@ -46,37 +47,120 @@ class _ProgressScreenState extends State<ProgressScreen> {
   @override
   Widget build(BuildContext context) {
     if (_snap == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        backgroundColor: LisanTheme.background,
+        body: Center(child: CircularProgressIndicator(color: LisanTheme.primary)),
+      );
     }
     final s = _snap!;
-    final progress = s.nextLevelXp > s.xp || s.level < 5
-        ? (s.xp - _prevLevelXp(s)) / (s.nextLevelXp - _prevLevelXp(s)).clamp(1, 999999)
-        : 1.0;
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Your progress')),
+      backgroundColor: LisanTheme.background,
+      appBar: AppBar(
+        backgroundColor: LisanTheme.background,
+        title: Text('Your progress', style: LisanTheme.heading(size: 22)),
+      ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-          _levelCard(s, progress),
-          const SizedBox(height: 12),
-          _streakCard(s),
-          const SizedBox(height: 12),
-          _statsCard(s),
-          const SizedBox(height: 12),
+          _levelCard(s),
+          const SizedBox(height: 14),
+          _metricsGrid(s),
+          const SizedBox(height: 14),
           if (s.bandHistory.length >= 2) ...[
-            const Text('Overall band over time', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _bandChart(s),
-            const SizedBox(height: 12),
+            _card(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Overall band over time', style: LisanTheme.heading(size: 16)),
+                  Text('Puan Rohana\'s band (0–6) for each mock test', style: LisanTheme.label(size: 10)),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 150,
+                    child: BandChart(
+                      points: s.bandHistory,
+                      onTap: (i) => _showResult(i, s.bandHistory),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
           ],
           _hafizCard(s),
-          const SizedBox(height: 24),
-          const Text(
+          const SizedBox(height: 14),
+          _roomsCard(s),
+          const SizedBox(height: 20),
+          Text(
             'All progress is stored on your phone only.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: Colors.grey),
+            style: LisanTheme.body(size: 11, color: LisanTheme.muted),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _card({required Widget child}) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: LisanTheme.cardBox(),
+        child: child,
+      );
+
+  Widget _levelCard(_Snapshot s) {
+    final prevXp = _prevLevelXp(s);
+    final span = (s.nextLevelXp - prevXp).clamp(1, 999999);
+    final progress = ((s.xp - prevXp) / span).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: LisanTheme.primary,
+        borderRadius: BorderRadius.circular(LisanTheme.radiusCard),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(s.levelEmoji, style: const TextStyle(fontSize: 26)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('LEVEL ${s.level}', style: LisanTheme.label(size: 10, color: LisanTheme.accentYellow)),
+                    Text(s.levelName, style: LisanTheme.heading(size: 20, color: Colors.white)),
+                  ],
+                ),
+              ),
+              Text(
+                '${s.xp} / ${s.nextLevelXp} XP',
+                style: LisanTheme.bodyBold(size: 13, color: Colors.white),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 12,
+              backgroundColor: LisanTheme.primaryDark,
+              valueColor: const AlwaysStoppedAnimation(LisanTheme.accentYellow),
+            ),
+          ),
+          if (s.level < 5)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '${s.nextLevelXp - s.xp} XP to ${ProgressStore.levels[s.level].name}',
+                style: LisanTheme.body(size: 11, color: Colors.white),
+              ),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Top level reached! 🎉', style: TextStyle(color: Colors.white, fontSize: 11)),
+            ),
         ],
       ),
     );
@@ -87,184 +171,163 @@ class _ProgressScreenState extends State<ProgressScreen> {
     return s.level - 2 >= 0 ? xpSteps[s.level - 2] : 0;
   }
 
-  Widget _levelCard(_Snapshot s, double progress) {
-    return Card(
-      color: Theme.of(context).colorScheme.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(s.levelEmoji, style: const TextStyle(fontSize: 28)),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(s.levelName, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                    Text('Level ${s.level} · ${s.xp} XP', style: const TextStyle(fontSize: 12)),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (s.level < 5)
-              LinearProgressIndicator(value: progress.clamp(0.0, 1.0), minHeight: 8)
-            else
-              const Text('Top level reached! 🎉', style: TextStyle(fontSize: 12)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (var i = 0; i < ProgressStore.levels.length; i++)
-                  Tooltip(
-                    message: 'Level ${i + 1}: ${ProgressStore.levels[i].name}',
-                    child: CircleAvatar(
-                      radius: 14,
-                      backgroundColor: i < s.level
-                          ? Theme.of(context).colorScheme.primary
-                          : Colors.grey.shade300,
-                      child: Text(
-                        ProgressStore.levels[i].emoji,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text('Exam rooms: ${ProgressStore.rooms.map((r) => r.level <= s.level ? r.name : '${r.name} 🔒 (Lv ${r.level})').join(' · ')}',
-                style: const TextStyle(fontSize: 11, color: Colors.grey)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _streakCard(_Snapshot s) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            const Text('🔥', style: TextStyle(fontSize: 28)),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${s.streak}-day streak', style: Theme.of(context).textTheme.titleMedium),
-                Text('${s.freezes} streak freeze${s.freezes == 1 ? '' : 's'} held', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _statsCard(_Snapshot s) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _stat('Tests', '${s.tests}'),
-            _stat('Part practices', '${s.practices}'),
-            _stat('Best overall', s.bestBand > 0 ? 'band ${s.bestBand}' : '—'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _stat(String label, String value) => Column(
-        children: [
-          Text(value, style: Theme.of(context).textTheme.titleLarge),
-          Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-        ],
-      );
-
-  Widget _bandChart(_Snapshot s) {
-    final history = s.bandHistory;
-    return SizedBox(
-      height: 160,
-      child: BandChart(
-        points: history,
-        onTap: (i) => _showResult(context, i, history),
-      ),
-    );
-  }
-
-  Future<void> _showResult(BuildContext context, int index, List<(String, int)> history) async {
-    final reports = await ReportHistory.load();
-    // history is oldest-first; reports are newest-first.
-    final reportIndex = history.length - 1 - index;
-    final r = reportIndex >= 0 && reportIndex < reports.length ? reports[reportIndex] : null;
-    if (!mounted) return;
-    final overall = (r?['interlocutor'] as Map<String, dynamic>?)?['reason'] ?? '';
-    await showDialog(
-      context: this.context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Band ${history[index].$2} · ${history[index].$1}'),
-        content: Text(overall.toString()),
-        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
-      ),
+  Widget _metricsGrid(_Snapshot s) {
+    Widget metric(String value, String label) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+          decoration: LisanTheme.cardBox(),
+          child: Column(
+            children: [
+              Text(value, style: LisanTheme.heading(size: 18)),
+              Text(label, style: LisanTheme.label(size: 10), textAlign: TextAlign.center),
+            ],
+          ),
+        );
+    return Column(
+      children: [
+        Row(children: [
+          Expanded(child: metric('${s.streak} days', 'streak · best ${s.streak}')),
+          const SizedBox(width: 10),
+          Expanded(child: metric(s.bestBand > 0 ? '${s.bestBand} / 6' : '—', 'best overall band')),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: metric('${s.tests}', 'mock tests')),
+          const SizedBox(width: 10),
+          Expanded(child: metric('${s.practices}', 'part practices')),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: metric('${s.freezes}', 'streak freeze saved')),
+        ]),
+      ],
     );
   }
 
   Widget _hafizCard(_Snapshot s) {
     final latest = s.hafizLatest;
     final before = s.hafizBefore;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    Widget row(String key) {
+      final l = latest[key];
+      final b = before?[key];
+      String change = '—';
+      Color changeColor = LisanTheme.muted;
+      if (b != null && l != null) {
+        if (l > b) {
+          change = 'up ${l - b}';
+          changeColor = LisanTheme.judgeRule;
+        } else if (l < b) {
+          change = 'down ${b - l}';
+          changeColor = LisanTheme.judgeGuardrail;
+        } else {
+          change = 'same';
+        }
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
           children: [
-            Text('🧑🏽‍📝 Encik Hafiz\'s bands: latest vs before', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            for (final key in const ['Grammar', 'Vocabulary', 'Comm. Competence'])
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(key, style: const TextStyle(fontSize: 13))),
-                    Text(
-                      before == null || before[key] == null
-                          ? '—'
-                          : 'band ${before[key]}',
-                      style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-                    ),
-                    const Text(' → ', style: TextStyle(fontSize: 13, color: Colors.grey)),
-                    Text(
-                      latest[key] == null ? '—' : 'band ${latest[key]}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: _deltaColor(before?[key], latest[key]),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (before == null)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text('Take another test to see your progress.', style: TextStyle(fontSize: 11, color: Colors.grey)),
-              ),
+            Expanded(child: Text(key, style: LisanTheme.body(size: 13))),
+            Text(l == null ? '—' : '$l / 6', style: LisanTheme.bodyBold(size: 13)),
+            const SizedBox(width: 12),
+            Text(change, style: LisanTheme.bodyBold(size: 12, color: changeColor)),
           ],
         ),
+      );
+    }
+
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              LisanTheme.avatar('EH', bg: LisanTheme.hafiz.bg, fg: LisanTheme.hafiz.fg, size: 36),
+              const SizedBox(width: 10),
+              Text('Encik Hafiz\'s bands: latest vs before', style: LisanTheme.heading(size: 15)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          row('Grammar'),
+          row('Vocabulary'),
+          row('Comm. Comp.'),
+          if (before == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Take another test to see your progress.', style: LisanTheme.label(size: 10)),
+            ),
+        ],
       ),
     );
   }
 
-  Color? _deltaColor(int? before, int? latest) {
-    if (before == null || latest == null) return null;
-    if (latest > before) return Colors.green;
-    if (latest < before) return Colors.red;
-    return Colors.grey;
+  Widget _roomsCard(_Snapshot s) {
+    Widget room(String name, int level, (Color, Color)? palette) {
+      final unlocked = level <= s.level;
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: unlocked ? (palette?.$1 ?? LisanTheme.rohana.bg) : const Color(0xFF3A3A44),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: unlocked ? LisanTheme.primaryDark : Colors.transparent,
+              width: 1.6,
+            ),
+          ),
+          child: Column(
+            children: [
+              if (!unlocked)
+                const Icon(Icons.lock_rounded, color: Colors.white, size: 18)
+              else
+                Text('', style: LisanTheme.body(size: 12)),
+              const SizedBox(height: 4),
+              Text(
+                unlocked ? name : '$name · Lv $level',
+                style: LisanTheme.bodyBold(size: 11, color: unlocked ? LisanTheme.ink : Colors.white),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Exam rooms', style: LisanTheme.heading(size: 16)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              room('Classroom', 1, null),
+              const SizedBox(width: 10),
+              room('Sunset', 3, (const Color(0xFFF2A65A), const Color(0xFF7A3B2E))),
+              const SizedBox(width: 10),
+              room('Night Library', 4, null),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showResult(int index, List<(String, int)> history) async {
+    final reports = await ReportHistory.load();
+    final reportIndex = history.length - 1 - index;
+    final r = reportIndex >= 0 && reportIndex < reports.length ? reports[reportIndex] : null;
+    if (!mounted) return;
+    final reason = (r?['interlocutor'] as Map<String, dynamic>?)?['reason'] ?? '';
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Band ${history[index].$2} · ${history[index].$1}', style: LisanTheme.heading(size: 16)),
+        content: Text(reason.toString(), style: LisanTheme.body(size: 13)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+        ],
+      ),
+    );
   }
 }
 
@@ -300,7 +363,7 @@ class _Snapshot {
   });
 }
 
-/// Simple dot-and-line chart, drawn with CustomPainter — no chart library.
+/// Dot-and-line chart with a purple line and a yellow final point.
 /// Tap a dot to see that result.
 class BandChart extends StatelessWidget {
   final List<(String, int)> points; // (date, band), oldest first
@@ -312,8 +375,7 @@ class BandChart extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) => GestureDetector(
-        onTapUp: (details) =>
-            _handleTap(details.localPosition, constraints.biggest),
+        onTapUp: (details) => _handleTap(details.localPosition, constraints.biggest),
         child: CustomPaint(
           size: Size.infinite,
           painter: _BandChartPainter(points),
@@ -323,26 +385,21 @@ class BandChart extends StatelessWidget {
   }
 
   void _handleTap(Offset position, Size size) {
-    // Find the nearest dot within ~24px.
     var best = -1;
     var bestDist = double.infinity;
     for (var i = 0; i < points.length; i++) {
-      final dx = (i / (points.length - 1)) * size.width;
-      const bandTop = 0.5, bandBottom = 150.0; // chart insets
-      final y = _yFor(points[i].$2, bandTop, bandBottom);
-      final dist = (position - Offset(dx, y)).distance;
+      final x = points.length == 1 ? size.width / 2 : (i / (points.length - 1)) * size.width;
+      final y = _yFor(points[i].$2, size.height);
+      final dist = (position - Offset(x, y)).distance;
       if (dist < bestDist) {
         bestDist = dist;
         best = i;
       }
     }
-    if (best >= 0 && bestDist < 24) onTap(best);
+    if (best >= 0 && bestDist < 28) onTap(best);
   }
 
-  double _yFor(int band, double top, double bottom) {
-    const maxBand = 6;
-    return top + (1 - band / maxBand) * (bottom - top);
-  }
+  double _yFor(int band, double height) => 12 + (1 - band / 6) * (height - 30);
 }
 
 class _BandChartPainter extends CustomPainter {
@@ -351,18 +408,18 @@ class _BandChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const top = 12.0, bottom = 132.0;
+    const top = 12.0, bottom = 120.0;
     final paint = Paint()
-      ..color = Colors.teal
-      ..strokeWidth = 2
+      ..color = LisanTheme.primary
+      ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke;
-    final dotPaint = Paint()..color = Colors.teal;
+    final dotPaint = Paint()..color = LisanTheme.primary;
+    final lastDotPaint = Paint()..color = LisanTheme.accentYellow;
 
-    // band grid lines 0..6
     final grid = Paint()
-      ..color = Colors.grey.shade300
-      ..strokeWidth = 0.5;
-    for (var b = 0; b <= 6; b++) {
+      ..color = const Color(0xFFEFE4D2)
+      ..strokeWidth = 0.6;
+    for (var b = 0; b <= 6; b += 2) {
       final y = top + (1 - b / 6) * (bottom - top);
       canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
@@ -379,7 +436,8 @@ class _BandChartPainter extends CustomPainter {
       canvas.drawLine(pos(i), pos(i + 1), paint);
     }
     for (var i = 0; i < points.length; i++) {
-      canvas.drawCircle(pos(i), 5, dotPaint);
+      final isLast = i == points.length - 1;
+      canvas.drawCircle(pos(i), isLast ? 7 : 5, isLast ? lastDotPaint : dotPaint);
     }
   }
 

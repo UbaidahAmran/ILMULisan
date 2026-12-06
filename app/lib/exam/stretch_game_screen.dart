@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/api.dart';
+import '../theme.dart';
 import '../services/voice.dart';
 import 'progress_store.dart';
 
@@ -147,13 +148,13 @@ class _StretchGameScreenState extends State<StretchGameScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Card(
-          color: Colors.amber.shade50,
+          color: LisanTheme.accentYellow.withValues(alpha: 0.25),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Flat answer:', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                Text('Flat answer:', style: LisanTheme.label()),
                 const SizedBox(height: 4),
                 Text('"$_original"', style: const TextStyle(fontSize: 16)),
               ],
@@ -167,7 +168,7 @@ class _StretchGameScreenState extends State<StretchGameScreen> {
           style: TextStyle(
             fontSize: 32,
             fontWeight: FontWeight.bold,
-            color: _secondsLeft <= 10 ? Colors.red : Theme.of(context).colorScheme.primary,
+            color: _secondsLeft <= 10 ? LisanTheme.judgeGuardrail : LisanTheme.primary,
           ),
         ),
         LinearProgressIndicator(value: _secondsLeft / 30, minHeight: 6),
@@ -186,9 +187,9 @@ class _StretchGameScreenState extends State<StretchGameScreen> {
             ),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 4),
-          child: Text('or type it', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.grey)),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text('or type it', textAlign: TextAlign.center, style: LisanTheme.label()),
         ),
         Row(
           children: [
@@ -228,7 +229,7 @@ class _StretchGameScreenState extends State<StretchGameScreen> {
             style: TextStyle(
               fontSize: 40,
               fontWeight: FontWeight.bold,
-              color: r.score >= 20 ? Colors.green : (r.score >= 10 ? Colors.orange : Colors.red),
+              color: r.score >= 20 ? LisanTheme.judgeRule : (r.score >= 10 ? LisanTheme.judgeGuardrail : Colors.red),
             ),
           ),
           const SizedBox(height: 8),

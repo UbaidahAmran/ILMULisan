@@ -1,0 +1,170 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+/// Design tokens for Lisan. Every screen pulls colours, fonts and radii
+/// from here so the look stays consistent.
+class LisanTheme {
+  // ---------- colours ----------
+  static const primary = Color(0xFF8A16F5);
+  static const primaryDark = Color(0xFF6A0FC4);
+  static const ink = Color(0xFF1F1535);
+  static const muted = Color(0xFF5B5470);
+  static const background = Color(0xFFFFF8EC);
+  static const card = Color(0xFFFFFFFF);
+  static const cardBorder = Color(0xFFEFE4D2);
+  static const accentYellow = Color(0xFFFFD700);
+  static const nightPanel = Color(0xFF2A1650);
+
+  // character palettes (placeholder avatars use these)
+  static const rohana = (bg: Color(0xFFE9D5FF), fg: Color(0xFF4B0A8C));
+  static const hafiz = (bg: Color(0xFFCCF2EC), fg: Color(0xFF0F5E54));
+  static const aina = (bg: Color(0xFFFFD9C7), fg: Color(0xFF9A3412));
+  static const coach = (bg: Color(0xFFFFD700), fg: Color(0xFF1F1535));
+  static const dex = (bg: Color(0xFF2A1650), fg: Color(0xFFFFD700));
+
+  // judge view sources
+  static const judgeRule = Color(0xFF34C27A);
+  static const judgeAi = Color(0xFF6EA8FF);
+  static const judgeGuardrail = Color(0xFFFF9A52);
+  static const judgeScript = Color(0xFFA79DBA);
+
+  // ---------- radii ----------
+  static const radiusCard = 22.0;
+  static const radiusButton = 18.0;
+  static const radiusChip = 40.0;
+
+  // ---------- fonts ----------
+  static TextStyle heading({double size = 20, Color color = ink}) =>
+      GoogleFonts.baloo2(fontSize: size, color: color, fontWeight: FontWeight.w800, height: 1.15);
+
+  static TextStyle body({double size = 14, Color color = ink}) =>
+      GoogleFonts.nunito(fontSize: size, color: color, height: 1.35);
+
+  static TextStyle bodyBold({double size = 14, Color color = ink}) =>
+      GoogleFonts.nunito(fontSize: size, color: color, fontWeight: FontWeight.w800, height: 1.3);
+
+  static TextStyle label({double size = 11, Color color = muted}) =>
+      GoogleFonts.nunito(fontSize: size, color: color, fontWeight: FontWeight.w700, letterSpacing: 0.4, height: 1.2);
+
+  // ---------- shared building blocks ----------
+
+  static ThemeData themeData() {
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: primary,
+        primary: primary,
+        secondary: accentYellow,
+        surface: card,
+      ),
+      scaffoldBackgroundColor: background,
+    );
+    return base.copyWith(
+      textTheme: base.textTheme.apply(
+        bodyColor: ink,
+        displayColor: ink,
+        fontFamily: GoogleFonts.nunito().fontFamily,
+      ),
+    );
+  }
+
+  /// White card on the cream background: rounded 22, soft border.
+  static BoxDecoration cardBox({Color color = card, Color border = cardBorder}) =>
+      BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(radiusCard),
+        border: Border.all(color: border, width: 1.4),
+      );
+
+  /// Yellow primary action on purple surfaces; 52-64 px tall.
+  static ButtonStyle primaryButton({Color bg = accentYellow, Color fg = ink}) =>
+      ElevatedButton.styleFrom(
+        backgroundColor: bg,
+        foregroundColor: fg,
+        minimumSize: const Size.fromHeight(56),
+        textStyle: GoogleFonts.nunito(fontSize: 16, fontWeight: FontWeight.w800),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusButton)),
+      );
+
+  /// Purple primary action on cream/white surfaces.
+  static ButtonStyle primaryOnLight() => primaryButton(bg: primary, fg: Colors.white);
+
+  /// Rounded avatar chip with initials (placeholder art until the character
+  /// illustrations land).
+  static Widget avatar(
+    String initials, {
+    Color? bg,
+    Color? fg,
+    double size = 48,
+    Color? border,
+  }) =>
+      Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: bg ?? rohana.bg,
+          shape: BoxShape.circle,
+          border: border != null ? Border.all(color: border, width: 3) : null,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          initials,
+          style: GoogleFonts.baloo2(
+            fontSize: size * 0.34,
+            color: fg ?? rohana.fg,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+
+  /// Small role tag pill.
+  static Widget tag(String text, {Color bg = primary, Color fg = Colors.white}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(radiusChip),
+        ),
+        child: Text(
+          text,
+          style: GoogleFonts.nunito(
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            color: fg,
+            letterSpacing: 0.5,
+          ),
+        ),
+      );
+
+  /// Coach Lis's yellow speech bubble (text only, no voice — ever).
+  static Widget coachBubble(String message, {String title = 'COACH LIS'}) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 0),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: coach.bg,
+          borderRadius: BorderRadius.circular(radiusCard),
+          border: Border.all(color: Colors.black, width: 1.4),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Text('💬', style: TextStyle(fontSize: 18)),
+                const SizedBox(width: 6),
+                Text(
+                  title,
+                  style: GoogleFonts.nunito(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    color: const Color(0xFF9A3412),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(message, style: body(size: 13.5)),
+          ],
+        ),
+      );
+}

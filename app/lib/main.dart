@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'exam/agents_page.dart';
-import 'exam/exam_room_screen.dart';
+import 'exam/home_screen.dart';
+import 'exam/progress_screen.dart';
 import 'services/api.dart';
+import 'theme.dart';
 
 void main() {
   runApp(const LisanApp());
@@ -16,21 +18,52 @@ class LisanApp extends StatelessWidget {
     return MaterialApp(
       title: 'Lisan',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B7A75)),
-        useMaterial3: true,
+      theme: LisanTheme.themeData(),
+      home: const _WarmupGate(child: _Shell()),
+    );
+  }
+}
+
+/// Bottom navigation shell: Home, Progress, Agents.
+class _Shell extends StatefulWidget {
+  const _Shell();
+
+  @override
+  State<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<_Shell> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      const HomeScreen(),
+      const ProgressScreen(),
+      const AgentsPage(),
+    ];
+    return Scaffold(
+      body: pages[_tab],
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _tab,
+        onTap: (i) => setState(() => _tab = i),
+        backgroundColor: LisanTheme.card,
+        selectedItemColor: LisanTheme.primary,
+        unselectedItemColor: LisanTheme.muted,
+        selectedLabelStyle: LisanTheme.label(size: 12, color: LisanTheme.primary),
+        unselectedLabelStyle: LisanTheme.label(size: 12),
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Home'),
+          BottomNavigationBarItem(icon: Icon(Icons.bar_chart_rounded), label: 'Progress'),
+          BottomNavigationBarItem(icon: Icon(Icons.groups_rounded), label: 'Agents'),
+        ],
       ),
-      home: const _WarmupGate(child: ExamStartScreen()),
-      routes: {
-        '/agents': (context) => const AgentsPage(),
-      },
     );
   }
 }
 
 /// Runs GET /health (60 s timeout — Render's free tier may be waking up)
-/// before the app opens. Shows a friendly connecting screen; if the backend
-/// can't be reached, the app still opens and shows its state inline.
+/// before the app opens. Friendly connecting screen; offline still opens.
 class _WarmupGate extends StatefulWidget {
   final Widget child;
   const _WarmupGate({required this.child});
@@ -55,19 +88,28 @@ class _WarmupGateState extends State<_WarmupGate> {
   @override
   Widget build(BuildContext context) {
     if (_state == _WarmState.connecting) {
-      return const Scaffold(
+      return Scaffold(
+        backgroundColor: LisanTheme.background,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text('Lisan', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-              SizedBox(height: 4),
-              Text(
-                'waking up the exam room…',
-                style: TextStyle(color: Colors.grey),
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: LisanTheme.primary,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                alignment: Alignment.center,
+                child: Text('L', style: LisanTheme.heading(size: 40, color: LisanTheme.accentYellow)),
               ),
+              const SizedBox(height: 20),
+              Text('Lisan', style: LisanTheme.heading(size: 30)),
+              const SizedBox(height: 6),
+              Text('waking up the exam room…', style: LisanTheme.body(size: 13, color: LisanTheme.muted)),
+              const SizedBox(height: 24),
+              const CircularProgressIndicator(color: LisanTheme.primary),
             ],
           ),
         ),
@@ -75,27 +117,26 @@ class _WarmupGateState extends State<_WarmupGate> {
     }
     if (_state == _WarmState.offline) {
       return Scaffold(
+        backgroundColor: LisanTheme.background,
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(28),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('📡', style: TextStyle(fontSize: 40)),
-                const SizedBox(height: 8),
-                const Text(
-                  'Can\'t reach the exam room',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                const Text(
+                const Text('📡', style: TextStyle(fontSize: 44)),
+                const SizedBox(height: 12),
+                Text('Can\'t reach the exam room', style: LisanTheme.heading(size: 20)),
+                const SizedBox(height: 6),
+                Text(
                   'Check your internet connection — Lisan needs it for the '
                   'speaking test. You can still look around the app.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey),
+                  style: LisanTheme.body(size: 13, color: LisanTheme.muted),
                 ),
-                const SizedBox(height: 16),
-                FilledButton(
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  style: LisanTheme.primaryOnLight(),
                   onPressed: () => setState(() => _state = _WarmState.ready),
                   child: const Text('Continue'),
                 ),
