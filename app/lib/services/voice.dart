@@ -48,14 +48,25 @@ class Voice {
     } catch (e) {
       // fall through to phone TTS
     }
-    await _phoneSay(text, speaker);
+    await _phoneSay(text, speaker, partnerName);
   }
 
-  Future<void> _phoneSay(String text, String speaker) async {
+  /// The known male partners — their fallback phone voice sits lower.
+  static const _malePartners = {'Haziq', 'Wei Jie', 'Arvin'};
+
+  Future<void> _phoneSay(String text, String speaker, [String? partnerName]) async {
     await _phoneTts.setLanguage('en-GB');
-    // Fallback phone voice: partners higher, interlocutor measured.
-    // (Coach Lis is text-only and never goes through say().)
-    await _phoneTts.setPitch(speaker == 'partner' ? 1.25 : 0.95);
+    // Fallback phone voice: interlocutor measured; female partners
+    // higher, male partners (Haziq, Wei Jie, Arvin) lower. Unknown names
+    // default to the female pitch. (Coach Lis is text-only and never
+    // goes through say().)
+    double pitch;
+    if (speaker != 'partner') {
+      pitch = 0.95;
+    } else {
+      pitch = (partnerName != null && _malePartners.contains(partnerName)) ? 0.9 : 1.25;
+    }
+    await _phoneTts.setPitch(pitch);
     await _phoneTts.setSpeechRate(0.5);
     await _phoneTts.awaitSpeakCompletion(true);
     await _phoneTts.speak(text);
