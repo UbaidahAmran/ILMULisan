@@ -34,24 +34,33 @@ class _ReportScreenState extends State<ReportScreen> {
   void initState() {
     super.initState();
     final c = widget.controller;
-    // Mark ONCE per test: the result is cached on the controller, so
-    // going back and reopening reuses it — no re-marking, no duplicate
-    // history entry, no double XP/quests.
+    // Mark ONCE per test: the run (and its result) lives on the
+    // controller. Reopening after the result exists restores instantly;
+    // reopening WHILE marking is in flight awaits the same future —
+    // never a second run, never a stuck loading screen.
     if (c.reportResult != null) {
       _restoreFromCache(c);
-    } else if (!c.reportMarking) {
-      c.reportMarking = true;
-      _mark();
+      return;
     }
+    c.reportFuture ??= _mark();
+    c.reportFuture!.then((_) => _restoreFromCache(c)).catchError((e) {
+      _error = e.toString();
+      if (mounted) setState(() => _state = _LoadState.error);
+    });
   }
 
   void _restoreFromCache(ExamController c) {
-    _interlocutor = (c.reportResult!['interlocutor'] as Map<String, dynamic>?);
-    _assessor = (c.reportResult!['assessor'] as Map<String, dynamic>?);
+    final result = c.reportResult;
+    if (result == null) {
+      // Marking is still running; stay on loading until the future fires.
+      return;
+    }
+    _interlocutor = (result['interlocutor'] as Map<String, dynamic>?);
+    _assessor = (result['assessor'] as Map<String, dynamic>?);
     _coachPlan = c.coachPlan;
     _questResults = c.questResults ?? {};
     _xpEarned = c.xpEarned ?? 0;
-    _state = _LoadState.ready;
+    if (mounted) setState(() => _state = _LoadState.ready);
   }
 
   Future<void> _mark() async {
@@ -95,12 +104,10 @@ class _ReportScreenState extends State<ReportScreen> {
       c.questResults = _questResults;
       c.xpEarned = _xpEarned;
       c.coachPlan = _coachPlan;
-      c.reportMarking = false;
       if (mounted) setState(() => _state = _LoadState.ready);
     } catch (e) {
-      _error = e.toString();
-      c.reportMarking = false;
-      if (mounted) setState(() => _state = _LoadState.error);
+      // Let the shared future's catchError handle screen updates.
+      rethrow;
     }
   }
 
@@ -190,7 +197,19 @@ class _ReportScreenState extends State<ReportScreen> {
                   const SizedBox(height: 8),
                   Text(_error ?? '', style: LisanTheme.body(size: 12, color: LisanTheme.muted)),
                   const SizedBox(height: 16),
-                  ElevatedButton(style: LisanTheme.primaryOnLight(), onPressed: _mark, child: const Text('Try again')),
+                  ElevatedButton(
+                    style: LisanTheme.primaryOnLight(),
+                    onPressed: () {
+                      setState(() => _state = _LoadState.loading);
+                      final c = widget.controller;
+                      c.reportFuture = _mark();
+                      c.reportFuture!.then((_) => _restoreFromCache(c)).catchError((e) {
+                        _error = e.toString();
+                        if (mounted) setState(() => _state = _LoadState.error);
+                      });
+                    },
+                    child: const Text('Try again'),
+                  ),
                 ],
               ),
             ),

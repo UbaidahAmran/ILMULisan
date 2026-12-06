@@ -466,7 +466,12 @@ class ExamController extends ChangeNotifier {
   Map<CoachQuest, bool>? questResults;
   int? xpEarned;
   CoachPlan? coachPlan;
-  bool reportMarking = false; // a marking run is in flight
+
+  /// The single in-flight marking run. The report screen stores its
+  /// work here; a screen opened while marking is running (or after the
+  /// previous screen left) awaits the SAME future instead of starting a
+  /// second run or hanging on loading.
+  Future<void>? reportFuture;
 
   // =================================================================
   // Student answer intake: voice or typed.
