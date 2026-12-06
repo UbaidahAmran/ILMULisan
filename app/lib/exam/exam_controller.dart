@@ -229,13 +229,25 @@ class ExamController extends ChangeNotifier {
   // =================================================================
 
   Future<void> studentAnswered(String text, {int? wpm}) async {
+    // Ignore anything once the test is over (late UI callbacks).
+    if (phase == 'finished') return;
+
+    // The answer belongs to a pending rounding-off wait (Part 2): record
+    // it, release the waiting flow, and RETURN — the caller continues the
+    // exam. Carrying on here would run Dex in parallel with _finishPart2.
+    final completer = _answerCompleter;
+    if (completer != null) {
+      _answerCompleter = null;
+      transcript.add(ExamLine('student', part, text));
+      phase = 'thinking';
+      notifyListeners();
+      completer.complete();
+      return;
+    }
+
     transcript.add(ExamLine('student', part, text));
     phase = 'thinking';
     notifyListeners();
-    // If Part 2's rounding-off wait is open, the answer releases it.
-    final completer = _answerCompleter;
-    _answerCompleter = null;
-    completer?.complete();
 
     // If the clock ran out during this answer, end the part — no Dex call.
     if (_timeUp) {
@@ -283,17 +295,43 @@ class ExamController extends ChangeNotifier {
         notifyListeners();
         return;
       case 'move_on':
-        if (part == 1) {
-          qIndex++;
-          followUpsUsed = 0;
-          await _askNextP1Question();
-        } else if (part == 2) {
-          await _finishPart2();
-        }
+        await _advanceToNext();
         return;
       case 'steer_partner':
-        if (part == 3) await steerFromDecision(_steerFallbackCue);
+        if (part == 3) {
+          await steerFromDecision(_steerFallbackCue);
+        } else {
+          // steer_partner outside Part 3 is unexpected: treat as move_on.
+          await _advanceToNext();
+        }
         return;
+      default:
+        // Unknown action: never leave the exam sitting in 'thinking'.
+        dexLog.add(DexLogEntry(
+          DateTime.now(),
+          DexDecision(
+            action: 'move_on',
+            reason: 'unknown action "${decision.action}" treated as move_on',
+            source: 'guardrail',
+          ),
+        ));
+        notifyListeners();
+        await _advanceToNext();
+        return;
+    }
+  }
+
+  /// Advance the exam after a move_on-equivalent decision: next question
+  /// in Part 1, or the part-end flow otherwise.
+  Future<void> _advanceToNext() async {
+    if (part == 1) {
+      qIndex++;
+      followUpsUsed = 0;
+      await _askNextP1Question();
+    } else if (part == 2) {
+      await _finishPart2();
+    } else {
+      await _finishPart3();
     }
   }
 
