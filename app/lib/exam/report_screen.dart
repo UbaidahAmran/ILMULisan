@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import 'coach_card.dart';
-import 'exam_controller.dart';
 import 'coach_pick.dart';
+import 'exam_controller.dart';
+import 'progress_store.dart';
 import 'quest_engine.dart';
 import 'report_history.dart';
 
@@ -58,6 +59,7 @@ class _ReportScreenState extends State<ReportScreen> {
           reports: await _recentReportSummaries(),
           themes: _themesPractised(),
           daysLeft: 14,
+          nickname: await ProgressStore.nickname(),
         );
         await QuestEngine.setActiveQuests(_coachPlan!.quests);
         await CoachPick.save(CoachPick(

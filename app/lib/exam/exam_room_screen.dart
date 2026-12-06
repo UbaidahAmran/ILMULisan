@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../content/test_builder.dart';
 import '../services/voice.dart';
-import 'exam_controller.dart';
-import 'report_screen.dart';
 import 'coach_pick.dart';
+import 'exam_controller.dart';
+import 'progress_screen.dart';
+import 'progress_store.dart';
+import 'report_screen.dart';
 
 /// Start screen: pick Aina's personality, optionally silent mode, then
 /// enter the exam room.
@@ -19,10 +21,14 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
   String _personality = 'average';
   bool _silent = false;
   CoachPick? _pick;
+  String _nickname = '';
+  int _xp = 0;
+  int _streak = 0;
 
   @override
   void initState() {
     super.initState();
+    _loadState();
     CoachPick.load().then((p) {
       if (p != null && mounted) {
         setState(() {
@@ -33,15 +39,96 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
     });
   }
 
+  Future<void> _loadState() async {
+    final nick = await ProgressStore.nickname();
+    final xp = await ProgressStore.xp();
+    final streak = await ProgressStore.streakDays();
+    if (mounted) {
+      setState(() {
+        _nickname = nick;
+        _xp = xp;
+        _streak = streak;
+      });
+    }
+  }
+
+  Future<void> _editNickname() async {
+    final controller = TextEditingController(text: _nickname);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Pick a nickname'),
+        content: TextField(
+          controller: controller,
+          maxLength: 20,
+          decoration: const InputDecoration(
+            hintText: 'A fun nickname — not your real name',
+            isDense: true,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (name == null) return;
+    await ProgressStore.setNickname(name);
+    await _loadState();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final (level, levelName, emoji) = ProgressStore.levelFor(_xp);
     return Scaffold(
-      appBar: AppBar(title: const Text('Lisan — SPM Speaking Practice')),
+      appBar: AppBar(
+        title: const Text('Lisan — SPM Speaking Practice'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.insights),
+            tooltip: 'Your progress',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ProgressScreen()),
+            ),
+          ),
+        ],
+      ),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // XP / level / streak header
+            Row(
+              children: [
+                Text(emoji, style: const TextStyle(fontSize: 26)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _nickname.isEmpty ? 'Set a nickname' : 'Hi $_nickname!',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      Text('$levelName · Lv $level · $_xp XP', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    ],
+                  ),
+                ),
+                Text('🔥 $_streak', style: const TextStyle(fontSize: 16)),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: _editNickname,
+                  borderRadius: BorderRadius.circular(16),
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                    child: Text(_nickname.isEmpty ? '✏️' : _nickname[0].toUpperCase(), style: const TextStyle(fontSize: 14)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             const Text(
               'Your practice test is ready',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
@@ -157,6 +244,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
   late final Voice _voice;
   final _typedController = TextEditingController();
   bool _showJudge = false;
+  int _roomLevel = 1;
 
   @override
   void initState() {
@@ -171,6 +259,10 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       onRecordStop: _voice.stopAndTranscribe,
     );
     _controller.addListener(() => setState(() {}));
+    ProgressStore.xp().then((xp) {
+      final (level, _, _) = ProgressStore.levelFor(xp);
+      if (mounted) setState(() => _roomLevel = level);
+    });
     _controller.start();
   }
 
@@ -184,10 +276,16 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final c = _controller;
+    // Unlockable exam rooms: Classroom (Lv1), Sunset (Lv3), Night Library (Lv4).
+    final room = ProgressStore.rooms.lastWhere((r) => r.level <= _roomLevel);
     return Scaffold(
       appBar: AppBar(
         title: Text('Part ${c.part == 0 ? '—' : c.part} · ${_phaseLabel(c.phase)}'),
         actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Center(child: Text(room.name, style: const TextStyle(fontSize: 12, color: Colors.white70))),
+          ),
           IconButton(
             icon: Icon(_showJudge ? Icons.visibility_off : Icons.visibility),
             tooltip: 'Director Dex — decisions',
@@ -195,11 +293,20 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
           ),
         ],
       ),
-      body: Row(
-        children: [
-          Expanded(child: _mainColumn()),
-          if (_showJudge) SizedBox(width: 300, child: JudgePanel(controller: c)),
-        ],
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: room.gradient.map((c) => Color(c)).toList(),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(child: _mainColumn()),
+            if (_showJudge) SizedBox(width: 300, child: JudgePanel(controller: c)),
+          ],
+        ),
       ),
     );
   }

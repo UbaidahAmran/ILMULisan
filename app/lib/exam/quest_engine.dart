@@ -4,16 +4,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api.dart';
 import 'exam_controller.dart';
+import 'progress_store.dart';
 
 /// Quest checking, entirely in code. The same whitelist as the backend;
 /// a quest is "checkable" only if this file knows how to verify it from the
-/// exam transcript and fluency data. XP and streaks live on the phone only.
+/// exam transcript and fluency data. XP and streaks live on the phone only
+/// (via ProgressStore).
 class QuestEngine {
-  static const _xpKey = 'lisan.xp';
   static const _activeQuestsKey = 'lisan.active_quests';
   static const _completedKey = 'lisan.completed_quests';
-  static const _streakKey = 'lisan.streak';
-  static const _lastTestKey = 'lisan.last_test_day';
 
   static const questXp = 20;
   static const testCompleteXp = 50;
@@ -64,11 +63,11 @@ class QuestEngine {
       if (done) xpEarned += questXp;
     }
     xpEarned += testCompleteXp;
-    await _awardXp(xpEarned);
+    await ProgressStore.addXp(xpEarned);
+    await ProgressStore.recordTestDone();
     await _recordCompletion(
       quests.where((q) => results[q] == true).map((q) => '${q.type}::${q.title}').toList(),
     );
-    await _updateStreak();
     await clearActiveQuests();
     return results;
   }
@@ -124,43 +123,13 @@ class QuestEngine {
   static int _wordCount(String text) =>
       text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
 
-  // ---------- XP / streak storage (phone only) ----------
-
-  static Future<void> _awardXp(int xp) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_xpKey, (prefs.getInt(_xpKey) ?? 0) + xp);
-  }
-
-  static Future<int> totalXp() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(_xpKey) ?? 0;
-  }
+  // ---------- completion history (phone only) ----------
 
   static Future<void> _recordCompletion(List<String> done) async {
     if (done.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getStringList(_completedKey) ?? [];
     await prefs.setStringList(_completedKey, [...raw, ...done].take(200).toList());
-  }
-
-  static Future<int> streakDays() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(_streakKey) ?? 0;
-  }
-
-  static Future<void> _updateStreak() async {
-    final prefs = await SharedPreferences.getInstance();
-    final today = DateTime.now().toIso8601String().substring(0, 10);
-    final last = prefs.getString(_lastTestKey);
-    if (last == today) return; // already counted today
-    var streak = prefs.getInt(_streakKey) ?? 0;
-    final yesterday = DateTime.now()
-        .subtract(const Duration(days: 1))
-        .toIso8601String()
-        .substring(0, 10);
-    streak = (last == yesterday) ? streak + 1 : 1;
-    await prefs.setInt(_streakKey, streak);
-    await prefs.setString(_lastTestKey, today);
   }
 
   static Future<void> clearActiveQuests() async {
