@@ -417,7 +417,7 @@ class ExamController extends ChangeNotifier {
     await _waitForStudentAnswer();
 
     _logScript('Partner concludes');
-    await _sayPartnerFixed('So, we agree on this one. $partnerName, do you agree too?');
+    await _sayPartnerConclude();
 
     _logScript('Further question to A (fixed script)');
     await _sayInterlocutor(_p3FurtherQ);
@@ -625,6 +625,19 @@ class ExamController extends ChangeNotifier {
     await _sayPartnerTurn(part: 2, partnerTask: 'answer_card');
   }
 
+  /// B concludes the decision phase: an AI line based on the actual
+  /// discussion (never a hard-coded claim of agreement), with a neutral
+  /// stock fallback.
+  Future<void> _sayPartnerConclude() async {
+    await _sayPartnerTurn(
+      part: 3,
+      cue: 'Conclude the decision with Candidate A in 1-2 sentences: say '
+          'clearly which ONE idea you both choose, based on the discussion. '
+          "Address Candidate A as 'you', never by your own name.",
+      fallback: 'So which idea shall we choose together?',
+    );
+  }
+
   /// Candidate B's own long turn: 5-6 sentences on B's card.
   Future<void> _sayPartnerLongTurn() async {
     final card = _cardB;
@@ -658,7 +671,12 @@ class ExamController extends ChangeNotifier {
 
   /// Shared partner-turn machinery: /api/turn with the partner's name,
   /// personality and optional cue; stock fallback on failure.
-  Future<void> _sayPartnerTurn({required int part, String? cue, String? partnerTask}) async {
+  Future<void> _sayPartnerTurn({
+    required int part,
+    String? cue,
+    String? partnerTask,
+    String? fallback,
+  }) async {
     speakingWho = 'partner';
     phase = 'speaking';
     notifyListeners();
@@ -682,7 +700,7 @@ class ExamController extends ChangeNotifier {
         history: _historyForApi(),
       );
     } catch (_) {
-      line = cue ?? "I think that's a good point. What do you think?"; // stock fallback
+      line = fallback ?? cue ?? "I think that's a good point. What do you think?"; // stock fallback
     }
     transcript.add(ExamLine('partner', part, line));
     notifyListeners();
