@@ -95,4 +95,25 @@ class Voice {
       } catch (_) {}
     }
   }
+
+  /// Tear everything down when the exam screen closes: stop playback and
+  /// phone TTS mid-sentence if needed, stop the recorder and delete any
+  /// in-progress recording (privacy: no orphaned answer audio on disk).
+  Future<void> stopAll() async {
+    try {
+      await _player.stop();
+    } catch (_) {}
+    try {
+      await _phoneTts.stop();
+    } catch (_) {}
+    String? pending;
+    try {
+      pending = await _recorder.stop();
+    } catch (_) {}
+    if (pending != null) {
+      try {
+        await File(pending).delete();
+      } catch (_) {}
+    }
+  }
 }

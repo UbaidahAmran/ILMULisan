@@ -452,10 +452,22 @@ class ExamController extends ChangeNotifier {
     if (_recordingPath == null) {
       phase = 'awaiting_answer';
       notifyListeners();
+      return;
     }
+    // A forgotten mic must not upload a huge file: auto-stop after 120 s.
+    _recordingGuard?.cancel();
+    _recordingGuard = Timer(const Duration(seconds: 120), () {
+      if (phase == 'recording') {
+        stopRecordingAndSubmit();
+      }
+    });
   }
 
+  Timer? _recordingGuard;
+
   Future<void> stopRecordingAndSubmit() async {
+    _recordingGuard?.cancel();
+    _recordingGuard = null;
     final path = _recordingPath;
     final stop = _onRecordStop;
     if (path == null || stop == null) return;
@@ -564,6 +576,14 @@ class ExamController extends ChangeNotifier {
   void _stopTimer() {
     _timer?.cancel();
     _timer = null;
+  }
+
+  /// Late async flows (TTS, waits) may still complete after dispose();
+  /// notifying a disposed ChangeNotifier throws, so silence them here.
+  @override
+  void notifyListeners() {
+    if (!_running) return;
+    super.notifyListeners();
   }
 
   @override

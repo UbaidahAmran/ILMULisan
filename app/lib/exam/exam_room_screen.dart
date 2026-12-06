@@ -47,15 +47,50 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       onRecordStart: _voice.startAnswerRecording,
       onRecordStop: _voice.stopAndTranscribe,
     )..onlyPart = widget.onlyPart;
-    _controller.addListener(() => setState(() {}));
+    _controller.addListener(_onControllerChanged);
     _controller.start();
+  }
+
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    // Remove the listener BEFORE disposing the controller so late async
+    // flows can't call setState on a dead screen; then silence audio.
+    _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     _typedController.dispose();
+    _voice.stopAll();
     super.dispose();
+  }
+
+  /// Leaving mid-test throws away the answers — confirm first.
+  Future<bool> _confirmLeave() async {
+    if (_controller.isFinished) return true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Leave the test?', style: LisanTheme.heading(size: 18)),
+        content: Text(
+          'Your answers won\'t be marked.',
+          style: LisanTheme.body(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Stay'),
+          ),
+          FilledButton(
+            style: LisanTheme.primaryOnLight(),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    return leave ?? false;
   }
 
   /// Part practice: +40 XP once per run; full tests award via the quests.
@@ -75,14 +110,24 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       3 => 'Discussion with Aina',
       _ => 'Starting…',
     };
-    return Scaffold(
-      backgroundColor: LisanTheme.background,
-      body: SafeArea(
-        child: Row(
-          children: [
-            Expanded(child: _mainColumn(c, partName)),
-            if (_showJudge) SizedBox(width: 300, child: JudgePanel(controller: c)),
-          ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (await _confirmLeave()) {
+          navigator.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: LisanTheme.background,
+        body: SafeArea(
+          child: Row(
+            children: [
+              Expanded(child: _mainColumn(c, partName)),
+              if (_showJudge) SizedBox(width: 300, child: JudgePanel(controller: c)),
+            ],
+          ),
         ),
       ),
     );
