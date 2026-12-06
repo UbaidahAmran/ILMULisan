@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../content/test_builder.dart';
 import '../services/voice.dart';
+import 'agents_page.dart';
 import 'coach_pick.dart';
 import 'exam_controller.dart';
 import 'progress_screen.dart';
@@ -86,6 +87,13 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
         title: const Text('Lisan — SPM Speaking Practice'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.groups),
+            tooltip: 'Meet the agents',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AgentsPage()),
+            ),
+          ),
+          IconButton(
             icon: const Icon(Icons.insights),
             tooltip: 'Your progress',
             onPressed: () => Navigator.of(context).push(
@@ -138,6 +146,42 @@ class _ExamStartScreenState extends State<ExamStartScreen> {
             const Text(
               'Puan Rohana will examine you, Encik Hafiz is listening '
               '(silently), and Aina will be your discussion partner in Part 3.',
+            ),
+            const SizedBox(height: 12),
+            // Meet your exam team
+            InkWell(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AgentsPage()),
+              ),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: const [
+                        Text('🎧', style: TextStyle(fontSize: 24)),
+                        Text('👩🏻‍🏫', style: TextStyle(fontSize: 24)),
+                        Text('🧑🏽‍📝', style: TextStyle(fontSize: 24)),
+                        Text('🗣️', style: TextStyle(fontSize: 24)),
+                        Text('👧🏽', style: TextStyle(fontSize: 24)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Meet your exam team',
+                      style: TextStyle(fontSize: 11, color: Colors.grey),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             if (_pick != null)
