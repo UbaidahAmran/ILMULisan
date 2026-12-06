@@ -145,9 +145,9 @@ class ExamRoom extends StatelessWidget {
 
   Widget _whiteboard(double w, double h) => Positioned(
         left: w * 0.30,
-        top: h * 0.05,
+        top: h * 0.04,
         width: w * 0.40,
-        height: h * 0.22,
+        height: h * 0.18,
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
@@ -166,10 +166,11 @@ class ExamRoom extends StatelessWidget {
   // whiteboard text uses the shared heading style
 
   Widget _clock(double w, double h) {
+    // Right of the whiteboard so the partner (left side) never covers it.
     final size = w * 0.09;
     return Positioned(
-      left: w * 0.06,
-      top: h * 0.07,
+      left: w * 0.73,
+      top: h * 0.06,
       width: size,
       height: size,
       child: CustomPaint(
@@ -212,13 +213,16 @@ class ExamRoom extends StatelessWidget {
     (Color, Color)? fallbackPalette,
     bool active = false,
   }) {
+    // Feet-anchored: bottom = box height x (1 - bottomFraction); the
+    // character's height extends UP from there, desks drawn after hide
+    // the lower body.
     final height = h * heightFactor;
     final width = height * 0.66;
     final left = (w * centerX) - width / 2;
-    final bottom = h - (h * bottomFactor);
+    final bottom = h * (1 - bottomFactor);
     return Positioned(
       left: left,
-      top: bottom - height,
+      bottom: bottom,
       width: width,
       height: height,
       child: Stack(

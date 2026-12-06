@@ -239,6 +239,49 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
     );
   }
 
+  // ---------- header chips ----------
+
+  Widget _headerChip({
+    required VoidCallback onTap,
+    required IconData icon,
+    required String label,
+    bool iconOnly = false,
+    bool active = false,
+  }) {
+    final fg = active ? LisanTheme.accentYellow : Colors.white;
+    Widget child = iconOnly
+        ? Icon(icon, size: 18, color: fg)
+        : Row(
+            children: [
+              Icon(icon, size: 16, color: fg),
+              const SizedBox(width: 6),
+              Text(label, style: LisanTheme.bodyBold(size: 11, color: fg)),
+            ],
+          );
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        label: label,
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: iconOnly ? 10 : 12,
+              vertical: iconOnly ? 9 : 8,
+            ),
+            decoration: BoxDecoration(
+              color: LisanTheme.nightPanel,
+              borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
   // ---------- Dex chip ----------
 
   Widget _dexChip() {
@@ -432,6 +475,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Column(
         children: [
+          // Row 1: part label + title (Expanded, single line) and the timer.
           Row(
             children: [
               const SizedBox(width: 4),
@@ -440,51 +484,16 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('PART ${c.part == 0 ? 1 : c.part} OF 3', style: LisanTheme.label(size: 12, color: LisanTheme.primary)),
-                    Text(partName, style: LisanTheme.heading(size: 20)),
+                    Text(
+                      partName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: LisanTheme.heading(size: 20),
+                    ),
                   ],
                 ),
               ),
-              // Dex directing chip (top-left of the header row group)
-              _dexChip(),
-              const SizedBox(width: 6),
-              InkWell(
-                onTap: _showTranscript,
-                borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: LisanTheme.nightPanel,
-                    borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.receipt_long, size: 16, color: Colors.white),
-                      const SizedBox(width: 6),
-                      Text('Transcript', style: LisanTheme.bodyBold(size: 11, color: Colors.white)),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              InkWell(
-                onTap: () => setState(() => _showJudge = !_showJudge),
-                borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: LisanTheme.nightPanel,
-                    borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.visibility, size: 16, color: _showJudge ? LisanTheme.accentYellow : Colors.white),
-                      const SizedBox(width: 6),
-                      Text('Judge view', style: LisanTheme.bodyBold(size: 11, color: _showJudge ? LisanTheme.accentYellow : Colors.white)),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
@@ -494,6 +503,33 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
                 child: Text('$mm:$ss', style: LisanTheme.bodyBold(size: 13, color: LisanTheme.accentYellow)),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          // Row 2: chips; icon-only under 380 px wide.
+          Builder(
+            builder: (context) {
+              final narrow = MediaQuery.of(context).size.width < 380;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _dexChip(),
+                  _headerChip(
+                    onTap: _showTranscript,
+                    icon: Icons.receipt_long,
+                    label: 'Transcript',
+                    iconOnly: narrow,
+                  ),
+                  _headerChip(
+                    onTap: () => setState(() => _showJudge = !_showJudge),
+                    icon: Icons.visibility,
+                    label: 'Judge view',
+                    iconOnly: narrow,
+                    active: _showJudge,
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 6),
           // 3-segment part progress
