@@ -87,6 +87,16 @@ class _StretchGameScreenState extends State<StretchGameScreen> {
     }
   }
 
+  Future<void> _startRecording() async {
+    if (_stage != _Stage.answering) return;
+    try {
+      final path = await _voice.startAnswerRecording();
+      setState(() => _recordingPath = path);
+    } catch (_) {
+      // permission denied: typing still works
+    }
+  }
+
   Future<void> _stopRecordingAndSubmit() async {
     final path = _recordingPath;
     if (path == null) return;
@@ -173,19 +183,20 @@ class _StretchGameScreenState extends State<StretchGameScreen> {
         ),
         LinearProgressIndicator(value: _secondsLeft / 30, minHeight: 6),
         const SizedBox(height: 16),
-        GestureDetector(
-          onLongPressStart: (_) async {
-            _recordingPath = await _voice.startAnswerRecording();
-            setState(() {});
-          },
-          onLongPressEnd: (_) => _stopRecordingAndSubmit(),
-          child: AbsorbPointer(
-            child: FilledButton.tonalIcon(
-              onPressed: null,
-              icon: const Icon(Icons.mic),
-              label: Text(_recordingPath == null ? 'Hold to speak' : 'Release to send'),
-            ),
+        // Tap to start, tap to stop (hold-to-speak loses the gesture to the
+        // permission dialog on first ever use).
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: _recordingPath == null ? LisanTheme.primary : LisanTheme.judgeGuardrail,
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(56),
+            iconColor: LisanTheme.accentYellow,
+            textStyle: LisanTheme.bodyBold(size: 15, color: Colors.white),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(LisanTheme.radiusButton)),
           ),
+          onPressed: _recordingPath == null ? _startRecording : _stopRecordingAndSubmit,
+          icon: Icon(_recordingPath == null ? Icons.mic_rounded : Icons.stop_rounded),
+          label: Text(_recordingPath == null ? 'Tap to speak' : 'Stop and send'),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),

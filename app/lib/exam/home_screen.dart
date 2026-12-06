@@ -161,9 +161,20 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _header(),
             const SizedBox(height: 16),
-            Text(
-              _nickname.isEmpty ? 'Welcome!' : 'Hi, $_nickname!',
-              style: LisanTheme.heading(size: 26),
+            InkWell(
+              onTap: _editNickname,
+              borderRadius: BorderRadius.circular(8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _nickname.isEmpty ? 'Welcome! · set a nickname' : 'Hi, $_nickname!',
+                    style: LisanTheme.heading(size: 26),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(Icons.edit_rounded, size: 16, color: LisanTheme.muted),
+                ],
+              ),
             ),
             const SizedBox(height: 4),
             Text(
@@ -193,8 +204,6 @@ class _HomeScreenState extends State<HomeScreen> {
             Text('Mini-games', style: LisanTheme.heading(size: 18)),
             const SizedBox(height: 10),
             _miniGames(),
-            const SizedBox(height: 20),
-            _teamStrip(),
           ],
         ),
       ),
@@ -475,31 +484,4 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _teamStrip() {
-    return InkWell(
-      onTap: _editNickname, // placeholder tap; the Agents tab is in the nav
-      borderRadius: BorderRadius.circular(LisanTheme.radiusCard),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: LisanTheme.nightPanel,
-          borderRadius: BorderRadius.circular(LisanTheme.radiusCard),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Meet your exam team', style: LisanTheme.heading(size: 17, color: Colors.white)),
-                  Text('5 AI agents run, mark and plan your test', style: LisanTheme.body(size: 12, color: LisanTheme.judgeScript)),
-                ],
-              ),
-            ),
-            const Icon(Icons.arrow_forward_rounded, color: LisanTheme.accentYellow),
-          ],
-        ),
-      ),
-    );
-  }
 }

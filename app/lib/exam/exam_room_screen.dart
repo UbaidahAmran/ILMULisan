@@ -370,7 +370,17 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       child: Column(
         children: [
           if (c.phase == 'recording')
-            Text('release to send', style: LisanTheme.label(size: 11, color: LisanTheme.primary)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.circle, size: 10, color: LisanTheme.judgeGuardrail),
+                  const SizedBox(width: 6),
+                  Text('RECORDING — tap stop to send', style: LisanTheme.label(size: 11, color: LisanTheme.judgeGuardrail)),
+                ],
+              ),
+            ),
           if (c.phase == 'awaiting_answer' && c.lastFluency != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -382,25 +392,27 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
               child: SizedBox(height: 24, width: 24, child: CircularProgressIndicator(color: LisanTheme.primary)),
             )
           else if (!widget.silentMode) ...[
+            // Tap to start, tap to stop: hold-to-speak lost the gesture to
+            // the Android permission dialog on first ever use.
             SizedBox(
               width: double.infinity,
-              child: GestureDetector(
-                onLongPressStart: (_) => c.startRecording(),
-                onLongPressEnd: (_) => c.stopRecordingAndSubmit(),
-                child: AbsorbPointer(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: LisanTheme.primary,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size.fromHeight(58),
-                      iconColor: LisanTheme.accentYellow,
-                      textStyle: LisanTheme.bodyBold(size: 16, color: Colors.white),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(LisanTheme.radiusButton)),
-                    ),
-                    onPressed: null,
-                    icon: const Icon(Icons.mic_rounded),
-                    label: Text(c.part == 3 ? 'Hold to reply to Aina' : 'Hold to speak'),
-                  ),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: c.phase == 'recording' ? LisanTheme.judgeGuardrail : LisanTheme.primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(58),
+                  iconColor: LisanTheme.accentYellow,
+                  textStyle: LisanTheme.bodyBold(size: 16, color: Colors.white),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(LisanTheme.radiusButton)),
+                ),
+                onPressed: c.phase == 'recording'
+                    ? () => c.stopRecordingAndSubmit()
+                    : (c.phase == 'awaiting_answer' ? () => c.startRecording() : null),
+                icon: Icon(c.phase == 'recording' ? Icons.stop_rounded : Icons.mic_rounded),
+                label: Text(
+                  c.phase == 'recording'
+                      ? 'Stop and send'
+                      : (c.part == 3 ? 'Tap to reply to Aina' : 'Tap to speak'),
                 ),
               ),
             ),
