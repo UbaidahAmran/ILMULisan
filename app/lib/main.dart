@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'content/bank.dart';
 import 'exam/agents_page.dart';
 import 'exam/home_screen.dart';
 import 'exam/progress_screen.dart';
@@ -7,6 +8,23 @@ import 'services/api.dart';
 import 'theme.dart';
 
 void main() {
+  assert(() {
+    // Debug builds refuse to start on placeholder content: Puan Rohana
+    // would literally say "PLACEHOLDER" through TTS.
+    final items = [
+      for (final s in part1Sets) ...s.questions,
+      for (final c in part2Cards) ...[c.topic, ...c.prompts],
+      for (final t in part3Tasks) ...[t.situation, ...t.options],
+    ];
+    final bad = items.where((i) => i.toUpperCase().contains('PLACEHOLDER')).toList();
+    if (bad.isNotEmpty) {
+      throw StateError(
+        'bank.dart still has ${bad.length} PLACEHOLDER item(s), e.g. '
+        '"${bad.first}". Replace them with the real SPM content.',
+      );
+    }
+    return true;
+  }());
   runApp(const LisanApp());
 }
 

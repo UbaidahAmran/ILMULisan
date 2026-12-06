@@ -10,7 +10,7 @@
     "start": "node server.js",
     "dev": "node --watch --env-file=.env server.js",
     "smoke": "node --env-file=.env scripts/smoke.js",
-    "test": "node --test fluency.test.js marking.test.js dex-rules.test.js"
+    "test": "node --test fluency.test.js marking.test.js dex-rules.test.js content.test.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
