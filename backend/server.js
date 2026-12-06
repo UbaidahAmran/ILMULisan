@@ -19,6 +19,7 @@ import {
   stretchMessages,
 } from './prompts.js';
 import { computeFluency } from './fluency.js';
+import { aggregateBand, studentText, quoteIsReal, pickEvidenceRun } from './marking.js';
 import { dexRuleDecision } from './dex-rules.js';
 import * as rubric from './rubric.js';
 
@@ -494,38 +495,6 @@ function validateMarkHistory(history) {
   }
 }
 
-// Median of 3 marks per criterion; confidence low if the runs differ by > 1.
-function medianBands(runs, key) {
-  const bands = runs.map((r) => Number(r?.criteria?.[key]?.band)).filter(Number.isFinite);
-  if (bands.length === 0) return null;
-  bands.sort((a, b) => a - b);
-  const mid = bands[Math.floor(bands.length / 2)];
-  const spread = Math.max(...bands) - Math.min(...bands);
-  return { band: mid, confidence: spread > 1 ? 'low' : 'ok' };
-}
-
-// The evidence self-check: a quote is kept only if the student really said
-// it. Verified against CANDIDATE lines from the speaker field (never the
-// rendered label), case/punctuation-tolerant.
-function studentText(history) {
-  return history
-    .filter((l) => l.speaker === 'student')
-    .map((l) => normalise(l.text))
-    .join('\n');
-}
-
-function normalise(text) {
-  return String(text)
-    .toLowerCase()
-    .replace(/[^a-z0-9\s']/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function quoteIsReal(quote, haystack) {
-  return typeof quote === 'string' && quote.trim().length > 0 && haystack.includes(normalise(quote));
-}
-
 // POST /api/mark/assessor: Encik Hafiz — analytic bands with evidence.
 api.post('/mark/assessor', async (req, res, next) => {
   try {
@@ -550,49 +519,36 @@ api.post('/mark/assessor', async (req, res, next) => {
     }
 
     const ownWords = studentText(history);
-    let reMarked = false;
-    let reMarkNote = null;
 
-    // Evidence self-check: any quote not in the student's own words triggers
-    // one re-mark; still-wrong quotes are dropped (never shown as evidence).
-    const hasBadQuote = (run) =>
-      Object.values(run?.criteria ?? {}).some((c) =>
-        (c?.evidence ?? []).some((q) => !quoteIsReal(q, ownWords))
-      ) || (run?.betterVersions ?? []).some((b) => !quoteIsReal(b?.original, ownWords));
+    // Bands ALWAYS come from the 3-run medians (clamped 0-6, out-of-range
+    // runs ignored; 2 valid runs -> the lower). A bad quote never touches
+    // the bands. Evidence/better-versions come from the first run whose
+    // quotes all verify — with one re-run for evidence only if none do.
+    const evidencePick = await pickEvidenceRun(runs, ownWords, runOnce);
+    const evidenceRun = evidencePick.sourceRun;
 
-    let finalRuns = runs;
-    if (hasBadQuote(runs[0])) {
-      reMarked = true;
-      console.log('[mark/assessor] re-marked: evidence quote not in candidate words');
-      try {
-        const redo = await runOnce();
-        finalRuns = [redo];
-        reMarkNote = 'Evidence re-checked against the candidate\'s own words.';
-      } catch (_) {
-        // keep original runs; bad quotes get dropped below
-        reMarkNote = 'Evidence re-check unavailable; unverifiable quotes dropped.';
-      }
-    }
-
-    // Build the result from the (re-)marked run, dropping bad quotes.
     const pickCriterion = (key, title) => {
-      const med = medianBands(finalRuns, key);
-      const detail = finalRuns[0]?.criteria?.[key] ?? {};
+      const agg = aggregateBand(runs, key);
+      const detail = evidenceRun?.criteria?.[key] ?? {};
       const evidence = (detail.evidence ?? []).filter((q) => quoteIsReal(q, ownWords));
       return {
         title,
-        band: med?.band ?? null,
-        confidence: med?.confidence ?? 'low',
+        band: agg.band,
+        confidence: agg.confidence,
         descriptor: detail.descriptor ?? '',
         comment: detail.comment ?? '',
         evidence,
       };
     };
 
-    const betterVersions = (finalRuns[0]?.betterVersions ?? [])
+    const betterVersions = (evidenceRun?.betterVersions ?? [])
       .filter((b) => quoteIsReal(b?.original, ownWords) && typeof b?.better === 'string' && b.better.trim())
       .slice(0, 3)
       .map((b) => ({ original: b.original, better: b.better }));
+
+    if (evidencePick.reMarked) {
+      console.log('[mark/assessor] evidence re-run: quotes did not all verify');
+    }
 
     res.json({
       marker: 'Encik Hafiz',
@@ -602,9 +558,9 @@ api.post('/mark/assessor', async (req, res, next) => {
         communicativeCompetence: pickCriterion('communicativeCompetence', 'Communicative Competence'),
       },
       betterVersions,
-      reMarked,
-      ...(reMarkNote ? { reMarkNote } : {}),
-      runsUsed: finalRuns.length,
+      reMarked: evidencePick.reMarked,
+      ...(evidencePick.note ? { reMarkNote: evidencePick.note } : {}),
+      runsUsed: runs.length,
     });
   } catch (err) {
     next(err);
@@ -633,22 +589,27 @@ api.post('/mark/interlocutor', async (req, res, next) => {
       throw err;
     }
 
-    const bands = runs.map((r) => Number(r?.band)).filter(Number.isFinite).sort((a, b) => a - b);
-    const band = bands[Math.floor(bands.length / 2)] ?? null;
-    const spread = bands.length > 0 ? Math.max(...bands) - Math.min(...bands) : 3;
+    // Bands: clamped 0-6, out-of-range runs ignored, 2 valid runs -> the
+    // lower, confidence low when fewer than 3 valid runs or spread > 1.
+    const agg = aggregateBand(runs, null);
+    const band = agg.band;
+    const validBandRuns = runs.filter((r) => {
+      const n = Math.round(Number(r?.band));
+      return Number.isFinite(n) && n >= 0 && n <= 6;
+    });
 
     const reason =
-      runs.find((r) => Number(r?.band) === band)?.reason ??
-      runs.find((r) => typeof r?.reason === 'string' && r.reason.trim())?.reason ??
+      validBandRuns.find((r) => Math.round(Number(r?.band)) === band)?.reason ??
+      validBandRuns.find((r) => typeof r?.reason === 'string' && r.reason.trim())?.reason ??
       'No reason given.';
 
-    console.log(`[mark/interlocutor] overall band ${band} (runs: ${bands.join(',')})`);
+    console.log(`[mark/interlocutor] overall band ${band} (valid runs: ${validBandRuns.length})`);
     res.json({
       marker: 'Puan Rohana',
       band,
-      confidence: spread > 1 ? 'low' : 'ok',
+      confidence: agg.confidence,
       reason,
-      runsUsed: runs.length,
+      runsUsed: validBandRuns.length,
     });
   } catch (err) {
     next(err);
