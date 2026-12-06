@@ -210,3 +210,34 @@ class ProgressStore {
     );
   }
 }
+
+// ---------- exam date ----------
+
+/// The student's real speaking-test date, stored on the phone only.
+/// Coach Lis uses the days left to pace the practice schedule.
+extension ExamDate on ProgressStore {
+  static const _examDateKey = 'lisan.exam_date';
+
+  /// null when not set yet (first launch).
+  static Future<DateTime?> examDate() async {
+    final prefs = await SharedPreferences.getInstance();
+    final iso = prefs.getString(_examDateKey);
+    if (iso == null) return null;
+    return DateTime.tryParse(iso);
+  }
+
+  static Future<void> setExamDate(DateTime date) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_examDateKey, date.toIso8601String());
+  }
+
+  /// Whole days from today to the exam date (>= 0); null if unset.
+  static Future<int?> daysLeft() async {
+    final date = await examDate();
+    if (date == null) return null;
+    final today = DateTime.now();
+    final todayMidnight = DateTime(today.year, today.month, today.day);
+    final examMidnight = DateTime(date.year, date.month, date.day);
+    return examMidnight.difference(todayMidnight).inDays;
+  }
+}

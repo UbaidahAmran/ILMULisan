@@ -77,7 +77,7 @@ class _ReportScreenState extends State<ReportScreen> {
         _coachPlan = await Api.coachPlan(
           reports: await _recentReportSummaries(),
           themes: _themesPractised(),
-          daysLeft: 23,
+          daysLeft: await ExamDate.daysLeft() ?? 14, // unset: sane default
           nickname: await ProgressStore.nickname(),
         );
         await QuestEngine.setActiveQuests(_coachPlan!.quests);

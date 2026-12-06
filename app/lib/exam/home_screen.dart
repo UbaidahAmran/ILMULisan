@@ -27,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   CoachPlan? _coachPlan;
   List<CoachQuest> _quests = [];
   bool _loading = true;
+  int? _daysLeft; // null = no exam date set yet
 
   @override
   void initState() {
@@ -40,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final streak = await ProgressStore.streakDays();
     final pick = await CoachPick.load();
     final quests = await QuestEngine.activeQuests();
+    final daysLeft = await ExamDate.daysLeft();
     if (!mounted) return;
     setState(() {
       _nickname = nickname;
@@ -47,8 +49,14 @@ class _HomeScreenState extends State<HomeScreen> {
       _streak = streak;
       _pick = pick;
       _quests = quests;
+      _daysLeft = daysLeft;
       _loading = false;
     });
+    // First launch: no exam date yet — ask once before the coach plans.
+    if (daysLeft == null) {
+      if (mounted) await _pickExamDate(firstLaunch: true);
+      return; // _pickExamDate reloads once a date is set (or skipped)
+    }
     // Coach's message for the home bubble (best-effort; offline shows the
     // last pick only).
     try {
@@ -56,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final plan = await Api.coachPlan(
         reports: reports,
         themes: _themesPractised(),
-        daysLeft: 23,
+        daysLeft: daysLeft,
         nickname: nickname,
       );
       if (mounted) setState(() => _coachPlan = plan);
@@ -97,6 +105,37 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => BeforeYouGoInScreen(onlyPart: part)),
     );
+  }
+
+  String _daysLeftText() {
+    final d = _daysLeft;
+    if (d == null) return 'Set your test date';
+    if (d == 0) return 'Your speaking test is today. Good luck!';
+    if (d == 1) return "1 day to your speaking test. Let's get you exam-ready.";
+    if (d < 0) return 'Your speaking test has passed — set a new date.';
+    return "$d days to your speaking test. Let's get you exam-ready.";
+  }
+
+  /// "When is your speaking test?" — a date picker, shown on first launch
+  /// and whenever the header line is tapped. Skippable on first launch
+  /// (the header then reads 'Set your test date').
+  Future<void> _pickExamDate({bool firstLaunch = false}) async {
+    final today = DateTime.now();
+    final current = await ExamDate.examDate();
+    final initialDate = (current ?? today).isBefore(today)
+        ? today
+        : (current ?? today.add(const Duration(days: 14)));
+    if (!mounted) return;
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'When is your speaking test?',
+      initialDate: initialDate,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 730)),
+    );
+    if (picked == null) return; // skipped: header keeps 'Set your test date'
+    await ExamDate.setExamDate(picked);
+    await _load();
   }
 
   Future<void> _editNickname() async {
@@ -157,9 +196,20 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              '23 days to your speaking test. Let\'s get you exam-ready.',
-              style: LisanTheme.body(size: 13, color: LisanTheme.muted),
+            InkWell(
+              onTap: _pickExamDate,
+              borderRadius: BorderRadius.circular(6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _daysLeftText(),
+                    style: LisanTheme.body(size: 13, color: LisanTheme.muted),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.event_rounded, size: 14, color: LisanTheme.muted),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             _coachMessage(),
