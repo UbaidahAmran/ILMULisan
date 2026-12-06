@@ -18,6 +18,40 @@ class Voice {
   final AudioPlayer _player = AudioPlayer();
   final FlutterTts _phoneTts = FlutterTts();
 
+  /// Mic level while recording (dBFS, negative; 0 = clipping). Null when
+  /// not recording — the UI shows a live meter from this so the student
+  /// can see the mic is working.
+  Stream<double>? amplitudeStream;
+
+  Future<String> startAnswerRecording() async {
+    final dir = await getTemporaryDirectory();
+    final path =
+        '${dir.path}/lisan_answer_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    final ok = await _recorder.hasPermission();
+    if (!ok) {
+      throw Exception('microphone permission denied');
+    }
+    await _recorder.start(
+      const RecordConfig(
+        encoder: AudioEncoder.aacLc,
+        sampleRate: 16000,
+        numChannels: 1,
+        bitRate: 64000,
+      ),
+      path: path,
+    );
+    // dBFS: -45 (quiet) .. 0 (clipping). Normalize to 0..1 for meters.
+    amplitudeStream = _recorder
+        .onAmplitudeChanged(const Duration(milliseconds: 200))
+        .map((a) => ((a.current + 45) / 45).clamp(0.0, 1.0));
+    return path;
+  }
+
+  /// Stops the amplitude stream (call on every recording end).
+  void stopAmplitude() {
+    amplitudeStream = null;
+  }
+
   /// Speak `text` as the given speaker via /api/tts and await completion.
   /// `partnerName` selects the partner's voice (female voice_4, male
   /// voice_2). Falls back to phone TTS (en-GB) if the call fails or takes
@@ -72,32 +106,11 @@ class Voice {
     await _phoneTts.speak(text);
   }
 
-  /// Start recording an answer: AAC-LC m4a, 16 kHz mono, 64 kbps, temp dir.
-  /// Returns the file path of the recording.
-  Future<String> startAnswerRecording() async {
-    final dir = await getTemporaryDirectory();
-    final path =
-        '${dir.path}/lisan_answer_${DateTime.now().millisecondsSinceEpoch}.m4a';
-    final ok = await _recorder.hasPermission();
-    if (!ok) {
-      throw Exception('microphone permission denied');
-    }
-    await _recorder.start(
-      const RecordConfig(
-        encoder: AudioEncoder.aacLc,
-        sampleRate: 16000,
-        numChannels: 1,
-        bitRate: 64000,
-      ),
-      path: path,
-    );
-    return path;
-  }
-
   /// Stop recording, upload, then delete the local file. Returns the
   /// transcript (and fluency) — never the audio.
   Future<TranscribeResult> stopAndTranscribe(String path) async {
     await _recorder.stop();
+    stopAmplitude();
     try {
       return await Api.transcribe(path);
     } finally {
@@ -111,6 +124,7 @@ class Voice {
   /// phone TTS mid-sentence if needed, stop the recorder and delete any
   /// in-progress recording (privacy: no orphaned answer audio on disk).
   Future<void> stopAll() async {
+    stopAmplitude();
     try {
       await _player.stop();
     } catch (_) {}

@@ -234,6 +234,8 @@ class _ReportScreenState extends State<ReportScreen> {
         _betterVersions((assessor['betterVersions'] as List).cast<Map<String, dynamic>>()),
         const SizedBox(height: 14),
         _fluencyCard(),
+        const SizedBox(height: 14),
+        _transcriptSection(),
         if (_coachPlan != null) ...[
           const SizedBox(height: 14),
           LisanTheme.coachBubble(_coachPlan!.message, title: 'COACH LIS · NEXT STEP'),
@@ -245,6 +247,68 @@ class _ReportScreenState extends State<ReportScreen> {
           style: LisanTheme.body(size: 12, color: LisanTheme.muted),
         ),
       ],
+    );
+  }
+
+  bool _transcriptExpanded = false;
+
+  Widget _transcriptSection() {
+    final lines = widget.controller.transcript;
+    return Container(
+      decoration: LisanTheme.cardBox(),
+      child: Column(
+        children: [
+          InkWell(
+            onTap: () => setState(() => _transcriptExpanded = !_transcriptExpanded),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Full transcript', style: LisanTheme.heading(size: 16))),
+                  Icon(
+                    _transcriptExpanded ? Icons.expand_less : Icons.expand_more,
+                    color: LisanTheme.muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_transcriptExpanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final line in lines)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Builder(builder: (context) {
+                        final who = switch (line.speaker) {
+                          'interlocutor' => 'Puan Rohana',
+                          'partner' => widget.controller.partnerName,
+                          _ => 'You',
+                        };
+                        final color = switch (line.speaker) {
+                          'interlocutor' => LisanTheme.ink,
+                          'partner' => LisanTheme.aina.fg,
+                          _ => LisanTheme.primary,
+                        };
+                        return Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: '$who: ', style: LisanTheme.bodyBold(size: 12, color: color)),
+                              TextSpan(text: line.text, style: LisanTheme.body(size: 12)),
+                            ],
+                          ),
+                        );
+                      }),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 

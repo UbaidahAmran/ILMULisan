@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/voice.dart';
 import '../theme.dart';
+import 'exam_room.dart';
 import 'exam_controller.dart';
 import 'progress_store.dart';
 import 'report_screen.dart';
@@ -36,6 +39,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
   final _typedController = TextEditingController();
   bool _showJudge = false;
   bool _partXpAwarded = false;
+  final int _roomLevel = 1;
 
   @override
   void initState() {
@@ -54,12 +58,25 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
     _controller.start();
   }
 
+  int _seenTranscriptLength = 0;
+
   void _onControllerChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // New student line: show "You said: ..." for at least 3 s.
+    final lines = _controller.transcript;
+    if (lines.length > _seenTranscriptLength) {
+      final last = lines.last;
+      if (last.speaker == 'student' && _controller.phase != 'recording') {
+        _showYouSaid(last.text);
+      }
+    }
+    _seenTranscriptLength = lines.length;
+    setState(() {});
   }
 
   @override
   void dispose() {
+    _youSaidTimer?.cancel();
     // Remove the listener BEFORE disposing the controller so late async
     // flows can't call setState on a dead screen; then silence audio.
     _controller.removeListener(_onControllerChanged);
@@ -68,10 +85,6 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
     _voice.stopAll();
     super.dispose();
   }
-
-  /// Partner portrait: Aina has art; other classmates use initials.
-  String? _partnerArt() =>
-      widget.partnerName == 'Aina' ? LisanTheme.ainaArt : null;
 
   /// Leaving mid-test throws away the answers — confirm first.
   Future<bool> _confirmLeave() async {
@@ -204,14 +217,18 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
         _header(c, partName),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
             children: [
-              if (c.part == 2) _cueCard(c),
+              ExamRoom(
+                partnerName: widget.partnerName,
+                speakingWho: c.speakingWho,
+                roomLevel: _roomLevel,
+                deskCard: _deskCard(c),
+              ),
+              const SizedBox(height: 8),
+              _subtitleBar(c),
+              const SizedBox(height: 8),
               if (c.part == 3) _ideaButtons(c),
-              const SizedBox(height: 8),
-              _lastSpeakerBubble(c),
-              const SizedBox(height: 8),
-              _castStrip(c),
             ],
           ),
         ),
@@ -219,6 +236,189 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
           _answerControls(c),
         if (c.isFinished) _finishedBar(c),
       ],
+    );
+  }
+
+  // ---------- Dex chip ----------
+
+  Widget _dexChip() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: LisanTheme.nightPanel,
+        borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 22,
+            height: 22,
+            child: ClipOval(
+              child: Image.asset(
+                LisanTheme.dexArt,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text('Dex directing', style: LisanTheme.bodyBold(size: 10, color: Colors.white)),
+        ],
+      ),
+    );
+  }
+
+  // ---------- the card on your desk (Part 2 / 3) ----------
+
+  Widget? _deskCard(ExamController c) {
+    if (c.part != 2 && c.part != 3) return null;
+    final p2 = widget.test['part2'] as Map<String, dynamic>;
+    final isBTurn = p2['cardA'] != null && c.speakingWho == 'partner' && c.part == 2;
+    String label;
+    String? topic;
+    if (c.part == 3) {
+      label = 'PART 3 · MIND MAP';
+    } else {
+      final card = (isBTurn ? p2['cardB'] : (p2['cardA'] ?? p2)) as Map<String, dynamic>;
+      label = isBTurn ? "PARTNER'S CARD · PART 2" : 'YOUR CARD · PART 2';
+      topic = card['topic'] as String?;
+    }
+    return Transform.rotate(
+      angle: -2 * 3.14159 / 180,
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: LisanTheme.accentYellow, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: LisanTheme.label(size: 8, color: LisanTheme.primary)),
+            if (topic != null)
+              Flexible(
+                child: Text(
+                  topic,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: LisanTheme.bodyBold(size: 9),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- subtitles ----------
+
+  String? _youSaid; // shown for >= 3s after the student's transcript returns
+  Timer? _youSaidTimer;
+
+  void _showYouSaid(String text) {
+    _youSaidTimer?.cancel();
+    setState(() => _youSaid = text);
+    _youSaidTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _youSaid = null);
+    });
+  }
+
+  Widget _subtitleBar(ExamController c) {
+    // Recording: "Listening..." + a live mic meter so the student sees
+    // the mic works.
+    if (c.phase == 'recording') {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: LisanTheme.cardBox(),
+        child: Row(
+          children: [
+            Icon(Icons.mic_rounded, size: 18, color: LisanTheme.judgeGuardrail),
+            const SizedBox(width: 8),
+            Text('Listening…', style: LisanTheme.bodyBold(size: 14)),
+            const SizedBox(width: 12),
+            Expanded(child: _MicMeter(stream: _voice.amplitudeStream)),
+          ],
+        ),
+      );
+    }
+
+    // The student's just-returned answer shows for at least 3 s.
+    if (_youSaid != null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: LisanTheme.cardBox(),
+        child: Text(
+          'You said: $_youSaid',
+          style: LisanTheme.body(size: 14, color: LisanTheme.primary),
+        ),
+      );
+    }
+
+    // Otherwise the current line with the speaker's name.
+    final line = c.transcript.isEmpty ? null : c.transcript.last;
+    if (line == null) {
+      return const SizedBox.shrink();
+    }
+    final who = switch (line.speaker) {
+      'interlocutor' => 'Puan Rohana',
+      'partner' => widget.partnerName,
+      _ => 'You',
+    };
+    final color = switch (line.speaker) {
+      'interlocutor' => LisanTheme.ink,
+      'partner' => LisanTheme.aina.fg,
+      _ => LisanTheme.primary,
+    };
+    return Semantics(
+      label: 'Current line: \$who says \${line.text}',
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: LisanTheme.cardBox(),
+        child: RichText(
+          text: TextSpan(
+            children: [
+              TextSpan(text: '$who: ', style: LisanTheme.bodyBold(size: 14, color: color)),
+              TextSpan(text: line.text, style: LisanTheme.body(size: 14)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------- transcript sheet ----------
+
+  void _showTranscript() {
+    final c = _controller;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: LisanTheme.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        maxChildSize: 0.9,
+        builder: (_, scrollController) => Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text('Transcript', style: LisanTheme.heading(size: 18)),
+            ),
+            Expanded(
+              child: TranscriptList(controller: c, scrollController: scrollController),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -244,6 +444,28 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
                   ],
                 ),
               ),
+              // Dex directing chip (top-left of the header row group)
+              _dexChip(),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: _showTranscript,
+                borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: LisanTheme.nightPanel,
+                    borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.receipt_long, size: 16, color: Colors.white),
+                      const SizedBox(width: 6),
+                      Text('Transcript', style: LisanTheme.bodyBold(size: 11, color: Colors.white)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
               InkWell(
                 onTap: () => setState(() => _showJudge = !_showJudge),
                 borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
@@ -299,45 +521,6 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
 
   // ---------- Part 2 cue card ----------
 
-  Widget _cueCard(ExamController c) {
-    // The active card: A's during the student's long turn, B's during the
-    // partner's (the controller tracks whose turn it is).
-    final p2 = widget.test['part2'] as Map<String, dynamic>;
-    final isBTurn = p2['cardA'] != null && c.speakingWho == 'partner' && c.part == 2;
-    final card = (isBTurn ? p2['cardB'] : (p2['cardA'] ?? p2)) as Map<String, dynamic>;
-    final label = isBTurn
-        ? "${widget.partnerName.toUpperCase()}'S CARD"
-        : 'YOUR CARD';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: LisanTheme.card,
-        borderRadius: BorderRadius.circular(LisanTheme.radiusCard),
-        border: Border.all(color: LisanTheme.accentYellow, width: 2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: LisanTheme.label(size: 11, color: const Color(0xFF9A3412))),
-          const SizedBox(height: 4),
-          Text(card['topic'] as String, style: LisanTheme.heading(size: 17)),
-          const SizedBox(height: 8),
-          for (final p in (card['prompts'] as List))
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('•  ', style: LisanTheme.body(size: 13, color: LisanTheme.primary)),
-                  Expanded(child: Text('You should say: $p', style: LisanTheme.body(size: 13))),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   // ---------- Part 3 idea buttons ----------
 
   Widget _ideaButtons(ExamController c) {
@@ -380,104 +563,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
 
   // ---------- latest speaker bubble ----------
 
-  Widget _lastSpeakerBubble(ExamController c) {
-    if (c.transcript.isEmpty) return const SizedBox.shrink();
-    final line = c.transcript.last;
-    if (line.speaker == 'student') return const SizedBox.shrink();
-
-    final isRohana = line.speaker == 'interlocutor';
-    final palette = isRohana ? LisanTheme.rohana : LisanTheme.aina;
-    final art = isRohana ? LisanTheme.rohanaArt : _partnerArt();
-    final name = isRohana ? 'PUAN ROHANA' : widget.partnerName.toUpperCase();
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        LisanTheme.avatar(
-          name,
-          art: art,
-          size: 44,
-          border: c.speakingWho == line.speaker ? LisanTheme.accentYellow : null,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: LisanTheme.cardBox(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  c.speakingWho == line.speaker ? '$name · speaking' : name,
-                  style: LisanTheme.label(size: 10, color: palette.fg),
-                ),
-                const SizedBox(height: 4),
-                Text(line.text, style: LisanTheme.body(size: 13.5)),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   // ---------- the cast strip ----------
-
-  Widget _castStrip(ExamController c) {
-    Widget seat(String label, String? art, (Color, Color) palette, bool active, {bool isStudent = false}) {
-      return Expanded(
-        child: Column(
-          children: [
-            if (isStudent)
-              Container(
-                width: active ? 54 : 44,
-                height: active ? 54 : 44,
-                decoration: BoxDecoration(
-                  color: LisanTheme.primary,
-                  shape: BoxShape.circle,
-                  border: active ? Border.all(color: LisanTheme.accentYellow, width: 3) : null,
-                ),
-                alignment: Alignment.center,
-                child: Icon(Icons.mic_rounded, color: active ? LisanTheme.accentYellow : Colors.white, size: 22),
-              )
-            else
-              LisanTheme.avatar(
-                label,
-                art: art,
-                size: active ? 54 : 44,
-                border: active ? LisanTheme.accentYellow : null,
-              ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: LisanTheme.card,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: LisanTheme.cardBorder),
-              ),
-              child: Text(label, style: LisanTheme.label(size: 9), textAlign: TextAlign.center),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      decoration: BoxDecoration(
-        color: LisanTheme.rohana.bg.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(LisanTheme.radiusCard),
-      ),
-      child: Row(
-        children: [
-          seat('Puan Rohana', LisanTheme.rohanaArt, (LisanTheme.rohana.bg, LisanTheme.rohana.fg), c.speakingWho == 'interlocutor'),
-          seat('Encik Hafiz', LisanTheme.hafizArt, (LisanTheme.hafiz.bg, LisanTheme.hafiz.fg), false),
-          seat('${widget.partnerName} · ${widget.personality}', _partnerArt(), (LisanTheme.aina.bg, LisanTheme.aina.fg), c.speakingWho == 'partner'),
-          seat('You', null, (LisanTheme.primary, Colors.white), c.speakingWho == 'student', isStudent: true),
-        ],
-      ),
-    );
-  }
 
   // ---------- answer controls ----------
 
@@ -714,4 +800,131 @@ class JudgePanel extends StatelessWidget {
           Text(label, style: LisanTheme.label(size: 9, color: LisanTheme.judgeScript)),
         ],
       );
+}
+
+/// Live mic level meter: 10 bars driven by the recorder's amplitude
+/// stream, so the student can see the mic is working while recording.
+class _MicMeter extends StatelessWidget {
+  final Stream<double>? stream;
+  const _MicMeter({required this.stream});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<double>(
+      stream: stream,
+      builder: (context, snap) {
+        final level = snap.data ?? 0.0;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: SizedBox(
+            height: 12,
+            child: Row(
+              children: [
+                for (var i = 0; i < 10; i++)
+                  Expanded(
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      color: level * 10 > i
+                          ? (i > 7 ? LisanTheme.judgeGuardrail : LisanTheme.primary)
+                          : LisanTheme.cardBorder,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Every transcript line in order: Part headers, Puan Rohana, the partner,
+/// You (typed answers too). Newest at the bottom, auto-scrolling.
+class TranscriptList extends StatefulWidget {
+  final ExamController controller;
+  final ScrollController? scrollController;
+
+  const TranscriptList({super.key, required this.controller, this.scrollController});
+
+  @override
+  State<TranscriptList> createState() => _TranscriptListState();
+}
+
+class _TranscriptListState extends State<TranscriptList> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToBottom());
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (mounted) {
+      setState(() {});
+      _jumpToBottom();
+    }
+  }
+
+  void _jumpToBottom() {
+    final sc = widget.scrollController;
+    if (sc != null && sc.hasClients) {
+      sc.jumpTo(sc.position.maxScrollExtent);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final entries = <Widget>[];
+    var lastPart = -1;
+    for (final line in c.transcript) {
+      if (line.part != lastPart && line.part >= 1 && line.part <= 3) {
+        lastPart = line.part;
+        final partName = switch (line.part) {
+          1 => 'Part 1 · Interview',
+          2 => 'Part 2 · Long turn',
+          _ => 'Part 3 · Discussion',
+        };
+        entries.add(Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(partName, style: LisanTheme.heading(size: 15, color: LisanTheme.primary)),
+        ));
+      }
+      final who = switch (line.speaker) {
+        'interlocutor' => 'Puan Rohana',
+        'partner' => (widget.controller.partnerName),
+        _ => 'You',
+      };
+      final color = switch (line.speaker) {
+        'interlocutor' => LisanTheme.ink,
+        'partner' => LisanTheme.aina.fg,
+        _ => LisanTheme.primary,
+      };
+      entries.add(Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+        child: RichText(
+          text: TextSpan(
+            children: [
+              TextSpan(text: '$who: ', style: LisanTheme.bodyBold(size: 13, color: color)),
+              TextSpan(text: line.text, style: LisanTheme.body(size: 13)),
+            ],
+          ),
+        ),
+      ));
+    }
+    if (entries.isEmpty) {
+      return Center(child: Text('Nothing said yet', style: LisanTheme.body(size: 13, color: LisanTheme.muted)));
+    }
+    return ListView(
+      controller: widget.scrollController,
+      padding: const EdgeInsets.only(bottom: 16),
+      children: entries,
+    );
+  }
 }
