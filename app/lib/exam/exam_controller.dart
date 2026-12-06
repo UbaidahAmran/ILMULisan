@@ -209,6 +209,7 @@ class ExamController extends ChangeNotifier {
   static const _roundingOffStock = 'Thank you. Do you think your friends would enjoy that too?';
 
   Future<void> _partnerOpens() async {
+    partnerTurn = 1; // Aina opens: exchange 1 of 3
     phase = 'awaiting_answer';
     notifyListeners();
     await _sayPartner(null);
@@ -336,11 +337,12 @@ class ExamController extends ChangeNotifier {
   }
 
   Future<void> _handlePart3Exchange() async {
+    // Finish after Aina's turn 3 and the student's reply to it.
     if (secondsLeft < 15 || partnerTurn >= 3) {
       await _finishPart3();
       return;
     }
-    partnerTurn++;
+    partnerTurn++; // the student just answered exchange N; Aina speaks N+1
     // After the student speaks, Aina responds; then it's the student's turn.
     phase = 'awaiting_answer';
     notifyListeners();
@@ -404,7 +406,9 @@ class ExamController extends ChangeNotifier {
         context: {
           'situation': (test['part3'] as Map<String, dynamic>)['situation'],
           'options': (test['part3'] as Map<String, dynamic>)['options'],
-          'partnerTurn': partnerTurn,
+          // Aina's turn number starts at 1 (the backend rejects 0);
+          // partnerTurn counts completed exchanges before this one.
+          'partnerTurn': partnerTurn + 1,
           'personality': partnerPersonality,
           if (cue != null) 'cue': cue,
         },
