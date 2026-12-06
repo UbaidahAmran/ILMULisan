@@ -4,6 +4,16 @@ import 'package:google_fonts/google_fonts.dart';
 /// Design tokens for Lisan. Every screen pulls colours, fonts and radii
 /// from here so the look stays consistent.
 class LisanTheme {
+  // ---------- character art ----------
+  // Portrait assets (1024x1536): rendered top-aligned so faces stay
+  // visible when cropped into circles/squares.
+  static const rohanaArt = 'assets/characters/puan_rohana.png';
+  static const hafizArt = 'assets/characters/encik_hafiz.png';
+  static const ainaArt = 'assets/characters/aina.png';
+  static const coachArt = 'assets/characters/coach_lis.png';
+  static const dexArt = 'assets/characters/director_dex.png';
+  static const logoArt = 'assets/characters/lisan_logo.png';
+
   // ---------- colours ----------
   static const primary = Color(0xFF8A16F5);
   static const primaryDark = Color(0xFF6A0FC4);
@@ -89,30 +99,78 @@ class LisanTheme {
   /// Purple primary action on cream/white surfaces.
   static ButtonStyle primaryOnLight() => primaryButton(bg: primary, fg: Colors.white);
 
-  /// Rounded avatar chip with initials (placeholder art until the character
-  /// illustrations land).
+  /// Character avatar: circular crop of the character art (top-aligned so
+  /// the face stays in frame), optional coloured ring for the active
+  /// speaker. Falls back to initials chips when no asset is given.
   static Widget avatar(
-    String initials, {
+    String key, {
+    String? art,
     Color? bg,
     Color? fg,
     double size = 48,
+    Color? border,
+  }) {
+    if (art != null) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: border != null ? Border.all(color: border, width: 3) : null,
+          image: DecorationImage(
+            image: AssetImage(art),
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: bg ?? rohana.bg,
+        shape: BoxShape.circle,
+        border: border != null ? Border.all(color: border, width: 3) : null,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        key,
+        style: GoogleFonts.baloo2(
+          fontSize: size * 0.34,
+          color: fg ?? rohana.fg,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
+  /// Per-character art map used by screens that reference avatars by name.
+  static const characterArt = {
+    'rohana': rohanaArt,
+    'hafiz': hafizArt,
+    'aina': ainaArt,
+    'coach': coachArt,
+    'dex': dexArt,
+  };
+
+  /// Rounded-square character portrait (agents page / meet-the-team cards).
+  static Widget portrait(
+    String art, {
+    double size = 56,
+    double radius = 14,
     Color? border,
   }) =>
       Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: bg ?? rohana.bg,
-          shape: BoxShape.circle,
-          border: border != null ? Border.all(color: border, width: 3) : null,
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          initials,
-          style: GoogleFonts.baloo2(
-            fontSize: size * 0.34,
-            color: fg ?? rohana.fg,
-            fontWeight: FontWeight.w800,
+          borderRadius: BorderRadius.circular(radius),
+          border: border != null ? Border.all(color: border, width: 2) : null,
+          image: DecorationImage(
+            image: AssetImage(art),
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
           ),
         ),
       );

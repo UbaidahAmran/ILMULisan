@@ -146,7 +146,7 @@ class _ReportScreenState extends State<ReportScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                LisanTheme.avatar('EH', bg: LisanTheme.hafiz.bg, fg: LisanTheme.hafiz.fg, size: 64),
+                LisanTheme.avatar('EH', art: LisanTheme.hafizArt, size: 64),
                 const SizedBox(height: 16),
                 Text('Marking your test…', style: LisanTheme.heading(size: 18)),
                 const SizedBox(height: 4),
@@ -308,7 +308,7 @@ class _ReportScreenState extends State<ReportScreen> {
         children: [
           Row(
             children: [
-              LisanTheme.avatar('EH', bg: LisanTheme.hafiz.bg, fg: LisanTheme.hafiz.fg, size: 40),
+              LisanTheme.avatar('EH', art: LisanTheme.hafizArt, size: 40),
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

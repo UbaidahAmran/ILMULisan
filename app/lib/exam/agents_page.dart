@@ -56,19 +56,7 @@ class AgentsPage extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: a.avatarBg,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  a.avatarText,
-                  style: LisanTheme.heading(size: a.avatarText.length > 2 ? 16 : 20, color: a.avatarFg),
-                ),
-              ),
+              LisanTheme.portrait(a.art, size: 56),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -111,9 +99,7 @@ class _Agent {
   final String tag;
   final Color tagBg;
   final Color tagFg;
-  final String avatarText;
-  final Color avatarBg;
-  final Color avatarFg;
+  final String art;
   final String description;
   final String decides;
   final String never;
@@ -124,9 +110,7 @@ class _Agent {
     required this.tag,
     required this.tagBg,
     this.tagFg = Colors.white,
-    required this.avatarText,
-    required this.avatarBg,
-    required this.avatarFg,
+    required this.art,
     required this.description,
     required this.decides,
     required this.never,
@@ -140,9 +124,7 @@ const _agents = [
     tag: 'RUNS THE EXAM',
     tagBg: Color(0xFFFFD700),
     tagFg: Color(0xFF1F1535),
-    avatarText: '🎧',
-    avatarBg: Color(0xFF2A1650),
-    avatarFg: Color(0xFFFFD700),
+    art: LisanTheme.dexArt,
     description: 'The calm voice in the headset. You never hear Dex, but Dex decides what happens next.',
     decides: 'Follow up, ask for more, steer the partner or move on. Quick calls by rule, hard calls with AI, every one logged.',
     never: 'Breaks the official part order or time limits.',
@@ -152,9 +134,7 @@ const _agents = [
     name: 'Puan Rohana',
     tag: 'INTERLOCUTOR',
     tagBg: Color(0xFF8A16F5),
-    avatarText: 'PR',
-    avatarBg: Color(0xFFE9D5FF),
-    avatarFg: Color(0xFF4B0A8C),
+    art: LisanTheme.rohanaArt,
     description: 'Warm, clear and by the book, just like on exam day.',
     decides: 'Asks the questions in official SPM wording, then gives your Overall band (0–6).',
     never: 'Gives hints, opinions or feedback during the test.',
@@ -164,9 +144,7 @@ const _agents = [
     name: 'Encik Hafiz',
     tag: 'ASSESSOR',
     tagBg: Color(0xFF0F5E54),
-    avatarText: 'EH',
-    avatarBg: Color(0xFFCCF2EC),
-    avatarFg: Color(0xFF0F5E54),
+    art: LisanTheme.hafizArt,
     description: 'Quiet in the room, careful on paper.',
     decides: 'Checks every quote against what you actually said, and re-marks if one is wrong.',
     never: 'Marks your accent — only how clearly you\'re understood.',
@@ -176,9 +154,7 @@ const _agents = [
     name: 'Coach Lis',
     tag: 'YOUR COACH',
     tagBg: Color(0xFF9A3412),
-    avatarText: '💬',
-    avatarBg: Color(0xFFFFD700),
-    avatarFg: Color(0xFF1F1535),
+    art: LisanTheme.coachArt,
     description: 'Cheerful, honest, and always planning your next step.',
     decides: 'Looks at your history, themes and days left, then picks your next test, quests and schedule.',
     never: 'Calls an answer perfect when it isn\'t.',
@@ -188,9 +164,7 @@ const _agents = [
     name: 'Aina',
     tag: 'CANDIDATE B',
     tagBg: Color(0xFF9A3412),
-    avatarText: 'A',
-    avatarBg: Color(0xFFFFD9C7),
-    avatarFg: Color(0xFF9A3412),
+    art: LisanTheme.ainaArt,
     description: 'Your classmate in the hot seat: chatty, average or shy.',
     decides: 'Plays her personality, agrees, disagrees and asks you questions, following Dex\'s cues.',
     never: 'Answers for you or gives the answers.',

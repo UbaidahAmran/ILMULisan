@@ -208,11 +208,12 @@ class _HomeScreenState extends State<HomeScreen> {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: LisanTheme.primary,
             borderRadius: BorderRadius.circular(12),
+            image: const DecorationImage(
+              image: AssetImage(LisanTheme.logoArt),
+              fit: BoxFit.cover,
+            ),
           ),
-          alignment: Alignment.center,
-          child: const Text('💬', style: TextStyle(fontSize: 20)),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -264,16 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: LisanTheme.coach.bg,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            alignment: Alignment.center,
-            child: const Text('💬', style: TextStyle(fontSize: 16)),
-          ),
+          LisanTheme.portrait(LisanTheme.coachArt, size: 40, radius: 12),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -316,11 +308,11 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              LisanTheme.avatar('PR', size: 34),
+              LisanTheme.avatar('PR', art: LisanTheme.rohanaArt, size: 34),
               const SizedBox(width: 6),
-              LisanTheme.avatar('EH', bg: LisanTheme.hafiz.bg, fg: LisanTheme.hafiz.fg, size: 34),
+              LisanTheme.avatar('EH', art: LisanTheme.hafizArt, size: 34),
               const SizedBox(width: 6),
-              LisanTheme.avatar('A', bg: LisanTheme.aina.bg, fg: LisanTheme.aina.fg, size: 34),
+              LisanTheme.avatar('A', art: LisanTheme.ainaArt, size: 34),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(

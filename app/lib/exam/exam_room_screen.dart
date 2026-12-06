@@ -270,16 +270,15 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
 
     final isRohana = line.speaker == 'interlocutor';
     final palette = isRohana ? LisanTheme.rohana : LisanTheme.aina;
-    final initials = isRohana ? 'PR' : 'A';
+    final art = isRohana ? LisanTheme.rohanaArt : LisanTheme.ainaArt;
     final name = isRohana ? 'PUAN ROHANA' : 'AINA';
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         LisanTheme.avatar(
-          initials,
-          bg: palette.bg,
-          fg: palette.fg,
+          name,
+          art: art,
           size: 44,
           border: c.speakingWho == line.speaker ? LisanTheme.accentYellow : null,
         ),
@@ -308,17 +307,29 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
   // ---------- the cast strip ----------
 
   Widget _castStrip(ExamController c) {
-    Widget seat(String initials, String label, (Color, Color) palette, bool active) {
+    Widget seat(String label, String? art, (Color, Color) palette, bool active, {bool isStudent = false}) {
       return Expanded(
         child: Column(
           children: [
-            LisanTheme.avatar(
-              initials,
-              bg: palette.$1,
-              fg: palette.$2,
-              size: active ? 54 : 44,
-              border: active ? LisanTheme.accentYellow : null,
-            ),
+            if (isStudent)
+              Container(
+                width: active ? 54 : 44,
+                height: active ? 54 : 44,
+                decoration: BoxDecoration(
+                  color: LisanTheme.primary,
+                  shape: BoxShape.circle,
+                  border: active ? Border.all(color: LisanTheme.accentYellow, width: 3) : null,
+                ),
+                alignment: Alignment.center,
+                child: Icon(Icons.mic_rounded, color: active ? LisanTheme.accentYellow : Colors.white, size: 22),
+              )
+            else
+              LisanTheme.avatar(
+                label,
+                art: art,
+                size: active ? 54 : 44,
+                border: active ? LisanTheme.accentYellow : null,
+              ),
             const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -342,10 +353,10 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       ),
       child: Row(
         children: [
-          seat('PR', 'Puan Rohana', (LisanTheme.rohana.bg, LisanTheme.rohana.fg), c.speakingWho == 'interlocutor'),
-          seat('EH', 'Encik Hafiz', (LisanTheme.hafiz.bg, LisanTheme.hafiz.fg), false),
-          seat('A', 'Aina · ${widget.personality}', (LisanTheme.aina.bg, LisanTheme.aina.fg), c.speakingWho == 'partner'),
-          seat('Y', 'You', (LisanTheme.primary, Colors.white), c.speakingWho == 'student'),
+          seat('Puan Rohana', LisanTheme.rohanaArt, (LisanTheme.rohana.bg, LisanTheme.rohana.fg), c.speakingWho == 'interlocutor'),
+          seat('Encik Hafiz', LisanTheme.hafizArt, (LisanTheme.hafiz.bg, LisanTheme.hafiz.fg), false),
+          seat('Aina · ${widget.personality}', LisanTheme.ainaArt, (LisanTheme.aina.bg, LisanTheme.aina.fg), c.speakingWho == 'partner'),
+          seat('You', null, (LisanTheme.primary, Colors.white), c.speakingWho == 'student', isStudent: true),
         ],
       ),
     );

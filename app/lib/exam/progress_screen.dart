@@ -241,7 +241,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
         children: [
           Row(
             children: [
-              LisanTheme.avatar('EH', bg: LisanTheme.hafiz.bg, fg: LisanTheme.hafiz.fg, size: 36),
+              LisanTheme.avatar('EH', art: LisanTheme.hafizArt, size: 36),
               const SizedBox(width: 10),
               Text('Encik Hafiz\'s bands: latest vs before', style: LisanTheme.heading(size: 15)),
             ],
