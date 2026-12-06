@@ -53,10 +53,9 @@ class Voice {
 
   Future<void> _phoneSay(String text, String speaker) async {
     await _phoneTts.setLanguage('en-GB');
-    // Fallback phone voice: partner (Aina) higher, coach (Lis) brighter,
-    // interlocutor (Puan Rohana) measured.
-    await _phoneTts.setPitch(
-      speaker == 'partner' ? 1.25 : (speaker == 'coach' ? 1.1 : 0.95));
+    // Fallback phone voice: partners higher, interlocutor measured.
+    // (Coach Lis is text-only and never goes through say().)
+    await _phoneTts.setPitch(speaker == 'partner' ? 1.25 : 0.95);
     await _phoneTts.setSpeechRate(0.5);
     await _phoneTts.awaitSpeakCompletion(true);
     await _phoneTts.speak(text);

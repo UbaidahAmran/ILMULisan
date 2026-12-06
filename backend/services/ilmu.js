@@ -88,6 +88,11 @@ export async function chat(model, messages, { json = false, temperature, maxToke
   return { text: fallbackText, provider: 'groq-fallback' };
 }
 
+// The same filler-keeping prompt as Groq Whisper: biases the decoder to
+// keep "um"/"er" in the transcript so fluency metrics can count them.
+const ASR_FILLER_PROMPT =
+  'Umm, let me think, like, hmm... Okay, er, I think';
+
 /**
  * ASR: audio must be a Buffer (from multer memory storage), filename kept .m4a.
  * Returns the plain transcript text.
@@ -98,6 +103,7 @@ export async function asr(audioBuffer, filename) {
   form.append('model', ilmu.asr);
   form.append('language', 'en');
   form.append('response_format', 'json');
+  form.append('prompt', ASR_FILLER_PROMPT);
 
   const res = await fetch(`${ilmu.baseUrl}/audio/transcriptions`, {
     method: 'POST',

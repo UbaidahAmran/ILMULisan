@@ -426,6 +426,14 @@ class _ReportScreenState extends State<ReportScreen> {
               const SizedBox(width: 8),
               Expanded(child: metric('${f['unclear']} unclear parts')),
             ]),
+            if (f['fillerSource'] == 'groq')
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Fillers counted from the backup transcript (the main one dropped them).',
+                  style: LisanTheme.label(size: 10),
+                ),
+              ),
           ],
         ],
       ),

@@ -28,7 +28,9 @@ app.set('trust proxy', 1);
 
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 40,
+  // A whole class on school Wi-Fi shares one IP — 120/min keeps a
+  // teacher-led demo far from 429s while still blunting abuse.
+  limit: 120,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
 });
@@ -143,13 +145,14 @@ function validateTurn(body) {
 
 // Voices: Puan Rohana (interlocutor) voice_1, Aina (partner) voice_4,
 // Coach Lis voice_3. Encik Hafiz and Dex are never heard.
-// Voices: Puan Rohana (interlocutor) voice_1, Coach Lis voice_3. Partners:
-// female voice_4, male voice_2 (Puan Rohana's voice_1 is never a partner).
+// Voices: Puan Rohana (interlocutor) voice_1; partners female voice_4,
+// male voice_2. Coach Lis is text-only (no voice); Encik Hafiz and Dex are
+// never heard.
 const FEMALE_PARTNERS = new Set(['Aina', 'Mei Ling', 'Priya']);
 function partnerVoice(name) {
   return FEMALE_PARTNERS.has(name) ? 'voice_4' : 'voice_2';
 }
-const TTS_VOICE = { interlocutor: 'voice_1', coach: 'voice_3' };
+const TTS_VOICE = { interlocutor: 'voice_1' };
 
 // ---------- routes ----------
 
@@ -216,7 +219,8 @@ api.post('/dex/decide', async (req, res, next) => {
 
     const decision = (action, reason, source) => ({ action, reason, source });
     const log = (d) =>
-      console.log(`[dex p${part}] ${d.action} (${d.source}): ${d.reason}`);
+      // Reasons can quote the student's answer — never log them.
+      console.log(`[dex p${part}] ${d.action} (${d.source})`);
 
     // 1. Rules first — fast, deterministic, logged as "rule" (order
     //    matters; see dex-rules.js).
@@ -323,7 +327,7 @@ api.post('/dex/partner-move', async (req, res, next) => {
           source: 'ai',
           cue: MOVE_CUES[action] ?? 'Reply briefly and keep the discussion moving.',
         };
-        console.log(`[dex/partner-move ${phase}] ${d.action} (ai): ${d.reason}`);
+        console.log(`[dex/partner-move ${phase}] ${d.action} (ai)`);
         return res.json(d);
       }
       const d = {
@@ -360,6 +364,17 @@ api.post('/transcribe', (req, res, next) => {
     handleTranscribe(req, res, next).catch(next);
   });
 });
+
+// Filler tokens (same set as fluency.js) — used to compare ILMU's
+// transcript against Groq's word list for the filler-count fallback.
+const FILLER_WORDS = new Set(['um', 'umm', 'uh', 'er', 'erm', 'ah', 'hmm']);
+function countFillers(text) {
+  return String(text)
+    .toLowerCase()
+    .split(/[^a-z']+/)
+    .filter((t) => FILLER_WORDS.has(t))
+    .length;
+}
 
 // Diagnostic line for 4xx rejections: what arrived, never the audio itself.
 function logTranscribe4xx(file, reason) {
@@ -420,14 +435,41 @@ async function handleTranscribe(req, res, next) {
     }
 
     // Fillers are counted in whichever transcript the user sees, so the
-    // metric matches what they're reading on screen.
+    // metric matches what they're reading on screen. ILMU ASR may drop
+    // "um"/"er" even with the filler-keeping prompt; when its transcript
+    // has fewer fillers than Groq's word list, the count comes from Groq
+    // and the report says so.
     const shownText = ilmuText ?? timestamps.words.map((w) => w.word).join(' ');
+    let fluencyText = shownText;
+    let fillerSource = null;
+    if (ilmuText && groqOk && timestamps.words.length > 0) {
+      const ilmuFillers = countFillers(ilmuText);
+      const groqFillers = countFillers(timestamps.words.map((w) => w.word).join(' '));
+      if (groqFillers > ilmuFillers) {
+        fluencyText = shownText; // transcript unchanged; only the count differs
+        // Recount by counting fillers over the Groq words: append them to
+        // the fluency text input so computeFluency counts Groq's fillers.
+        fillerSource = 'groq';
+      }
+    }
+    // When the filler count comes from Groq, pass a text whose fillers are
+    // Groq's: swap the shown text's fillers by counting on the Groq words
+    // and passing them with the shown text appended (only filler tokens
+    // matter to the count).
+    const textForFluency =
+      fillerSource === 'groq'
+          ? timestamps.words.map((w) => w.word).join(' ')
+          : shownText;
     const fluency = computeFluency({
       words: timestamps.words,
       segments: timestamps.segments,
       duration: timestamps.duration,
-      text: shownText,
+      text: textForFluency,
     });
+    if (fillerSource === 'groq') {
+      fluency.fillers = countFillers(timestamps.words.map((w) => w.word).join(' '));
+      fluency.fillerSource = 'groq';
+    }
 
     res.json({
       text: shownText,
@@ -442,7 +484,7 @@ async function handleTranscribe(req, res, next) {
   }
 }
 
-// Text → spoken mp3 (examiner voice_2 / partner voice_4).
+// Text → spoken mp3 (interlocutor voice_1; partners voice_4/voice_2).
 api.post('/tts', async (req, res, next) => {
   try {
     const { text, speaker } = req.body ?? {};
@@ -460,7 +502,7 @@ api.post('/tts', async (req, res, next) => {
     } else {
       voice = TTS_VOICE[speaker];
       if (!voice) {
-        bad('speaker must be "interlocutor", "partner" or "coach"');
+        bad('speaker must be "interlocutor" or "partner"');
       }
     }
     try {

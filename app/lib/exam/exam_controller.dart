@@ -811,6 +811,7 @@ class ExamController extends ChangeNotifier {
     if (totalSpeech <= 0) return null;
 
     final wpm = (totalWords / (totalSpeech / 60)).round();
+    final usedGroqFillers = fluencySnapshots.any((f) => f.fillerSource == 'groq');
     return {
       'wordsPerMinute': totalSpeech >= 10 ? wpm : null,
       'speechSeconds': (totalSpeech * 10).round() / 10,
@@ -820,6 +821,7 @@ class ExamController extends ChangeNotifier {
           : null,
       'fillers': totalFillers,
       'unclear': totalUnclear,
+      if (usedGroqFillers) 'fillerSource': 'groq',
     };
   }
 

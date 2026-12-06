@@ -334,6 +334,7 @@ class Fluency {
   final List<double> longPauseSecondsList;
   final int fillers;
   final String? fillersLabel;
+  final String? fillerSource; // 'groq' = counted from Groq's word list
   final int unclearSegmentsCount;
 
   const Fluency({
@@ -345,6 +346,7 @@ class Fluency {
     this.longPauseSecondsList = const [],
     required this.fillers,
     this.fillersLabel,
+    this.fillerSource,
     required this.unclearSegmentsCount,
   });
 
@@ -359,6 +361,7 @@ class Fluency {
             .toList(),
         fillers: (json['fillers'] as num?)?.toInt() ?? 0,
         fillersLabel: json['fillersLabel'] as String?,
+        fillerSource: json['fillerSource'] as String?,
         unclearSegmentsCount: (json['unclearSegmentsCount'] as num?)?.toInt() ?? 0,
       );
 }
