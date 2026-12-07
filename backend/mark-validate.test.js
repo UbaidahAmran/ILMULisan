@@ -58,3 +58,31 @@ test('bad speaker still 400', () => {
     (err) => err.status === 400,
   );
 });
+
+test('a first line with part 0 is accepted (field dropped, line kept)', () => {
+  const cleaned = validateMarkHistory([
+    { speaker: 'interlocutor', part: 0, text: 'Good morning. What is your name?' },
+    { speaker: 'student', part: 1, text: 'My name is Danish.' },
+  ]);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].part, undefined); // bad part stripped
+  assert.equal(cleaned[1].text, 'My name is Danish.');
+});
+
+test('a line with no part at all is accepted', () => {
+  const cleaned = validateMarkHistory([
+    { speaker: 'student', text: 'I play futsal with my friends.' },
+  ]);
+  assert.equal(cleaned.length, 1);
+  assert.equal(cleaned[0].part, undefined);
+});
+
+test('a part-0 line plus an empty line together are handled', () => {
+  const cleaned = validateMarkHistory([
+    { speaker: 'interlocutor', part: 0, text: 'Question?' },
+    { speaker: 'student', part: 0, text: '   ' }, // empty: dropped
+    { speaker: 'student', part: 2, text: 'I answered properly.' },
+  ]);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned.filter((l) => l.speaker === 'student').length, 1);
+});

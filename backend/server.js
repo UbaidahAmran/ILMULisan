@@ -94,14 +94,13 @@ function validateTurn(body) {
     if (!['interlocutor', 'examiner', 'partner', 'student'].includes(line.speaker)) {
       bad(`history[${i}].speaker must be interlocutor, partner or student`);
     }
-    if (typeof line.text !== 'string' || !line.text.trim()) {
-      bad(`history[${i}].text must be a non-empty string`);
+    if (typeof line.text !== 'string' || line.text.length > 2000) {
+      bad(`history[${i}].text must be a string of at most 2000 chars`);
     }
-    if (line.text.length > 2000) {
-      bad(`history[${i}].text exceeds 2000 chars`);
-    }
+    if (!line.text.trim()) continue; // drop empty lines, don't reject
+    // A bad/missing part does NOT reject the line: drop the field.
     if (line.part !== undefined && ![1, 2, 3].includes(line.part)) {
-      bad(`history[${i}].part must be 1, 2 or 3`);
+      delete line.part;
     }
   }
   if (context.options !== undefined) {
@@ -142,7 +141,8 @@ function validateTurn(body) {
       }
     }
   }
-  return { role: normRole, part, context, history };
+  const historyCleaned = history.filter((l) => typeof l.text === 'string' && l.text.trim());
+  return { role: normRole, part, context, history: historyCleaned };
 }
 
 // Voices: Puan Rohana (interlocutor) voice_1, Aina (partner) voice_4,
@@ -156,6 +156,14 @@ function partnerVoice(name) {
 }
 const TTS_VOICE = { interlocutor: 'voice_1' };
 
+// Lenient history cleaning shared by the Dex routes: drop empty lines,
+// strip bad/missing part fields (renderTranscript shows '?' for them).
+function cleanDexHistory(history) {
+  return (history ?? [])
+    .filter((l) => typeof l?.text === 'string' && l.text.trim())
+    .map((l) => (l.part !== undefined && ![1, 2, 3].includes(l.part) ? { ...l, part: undefined } : l));
+}
+
 // ---------- routes ----------
 
 // Puan Rohana's or Aina's next spoken line.
@@ -163,9 +171,23 @@ api.post('/turn', async (req, res, next) => {
   try {
     const { role, part, context, history } = validateTurn(req.body);
     const messages = turnMessages({ role, part, context, history });
-    const { text, provider } = await ilmuService.chat(ilmu.chatFast, messages, {
+    let { text, provider } = await ilmuService.chat(ilmu.chatFast, messages, {
       temperature: 0.7,
     });
+    // An empty line is useless: retry once, then 502 so the app's own
+    // fallback engages.
+    if (!text.trim()) {
+      const retry = await ilmuService.chat(ilmu.chatFast, messages, {
+        temperature: 0.7,
+      });
+      text = retry.text;
+      provider = retry.provider;
+      if (!text.trim()) {
+        const err = new Error('empty_reply');
+        err.status = 502;
+        throw err;
+      }
+    }
     let line = text.trim();
     if (
       (line.startsWith('"') && line.endsWith('"')) ||
@@ -244,7 +266,7 @@ api.post('/dex/decide', async (req, res, next) => {
         secondsLeft,
         followUpsUsed,
         partnerPersonality,
-        history,
+        history: cleanDexHistory(history),
       });
       const aiCall = ilmuService.chat(ilmu.chatFast, messages, {
         json: true,
@@ -312,7 +334,7 @@ api.post('/dex/partner-move', async (req, res, next) => {
     };
 
     try {
-      const messages = dexPartnerMessages({ phase, history });
+      const messages = dexPartnerMessages({ phase, history: cleanDexHistory(history) });
       const aiCall = ilmuService.chat(ilmu.chatFast, messages, {
         json: true,
         temperature: 0.2,

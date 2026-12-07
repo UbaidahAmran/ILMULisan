@@ -130,17 +130,21 @@ class ExamController extends ChangeNotifier {
   Future<void> start() async {
     phase = 'speaking';
     notifyListeners();
+    // No transcript line may ever carry part 0: set the part BEFORE the
+    // first line is spoken/added (part practice sets its part likewise).
     if (onlyPart == 2) {
+      part = 2;
       await _beginPart2();
       return;
     }
     if (onlyPart == 3) {
+      part = 3;
       await _beginPart3();
       return;
     }
+    part = 1;
     _logScript('Exam starts — Part 1: Interview');
     await _sayInterlocutor(_p1Greeting);
-    part = 1;
     qIndex = 0;
     followUpsUsed = 0;
     _partStart = DateTime.now();
@@ -201,15 +205,30 @@ class ExamController extends ChangeNotifier {
     await _askNextP1Question();
   }
 
+  // Interview-style fallbacks, rotated so the same sentence never
+  // repeats twice in a row.
+  static const _p1Fallbacks = [
+    "I'm not sure, but I think it depends on the situation.",
+    "That's a hard one. For me, it changes from day to day.",
+    "Hmm, I've never thought about it much, but I suppose it's different for everyone.",
+  ];
+  int _p1FallbackIndex = 0;
+
+  String get _nextP1Fallback {
+    final line = _p1Fallbacks[_p1FallbackIndex % _p1Fallbacks.length];
+    _p1FallbackIndex++;
+    return line;
+  }
+
   /// Candidate B answers a Part 1 interview question: /api/turn with the
-  /// question as the cue, in the chosen personality; a stock fallback that
-  /// fits an interview answer.
+  /// question as the cue, in the chosen personality; rotated stock
+  /// fallbacks that fit an interview answer.
   Future<void> _sayPartnerAnswerP1(String question) async {
     await _sayPartnerTurn(
       part: 1,
       cue: 'Answer this interview question as Candidate B, in character, '
           'in 1-2 sentences: $question',
-      fallback: "I'm not sure, but I think it depends on the situation.",
+      fallback: _nextP1Fallback,
     );
   }
 
@@ -602,11 +621,14 @@ class ExamController extends ChangeNotifier {
   // =================================================================
 
   Future<void> _sayInterlocutor(String fixedLine) async {
+    final line = fixedLine.trim().isNotEmpty
+        ? fixedLine
+        : _askMoreLine; // never add an empty line to the transcript
     final phaseBefore = phase;
     speakingWho = 'interlocutor';
     phase = 'speaking';
     notifyListeners();
-    transcript.add(ExamLine('interlocutor', part, fixedLine));
+    transcript.add(ExamLine('interlocutor', part, line));
     notifyListeners();
     if (_canHear) {
       await _voice.say(fixedLine, 'interlocutor').catchError((_) {});
@@ -698,7 +720,9 @@ class ExamController extends ChangeNotifier {
 
   /// A scripted partner line (name, conclusions) — spoken as-is.
   Future<void> _sayPartnerFixed(String? line) async {
-    final text = line ?? "I think that's a good point. What do you think?";
+    var text = (line ?? '').trim().isNotEmpty
+        ? line!
+        : "I think that's a good point. What do you think?";
     speakingWho = 'partner';
     phase = 'speaking';
     notifyListeners();
@@ -750,6 +774,9 @@ class ExamController extends ChangeNotifier {
       // Never speak a cue/instruction aloud: fallback only.
       line = fallback ?? 'Sorry, could you say that again?';
     }
+    if (line.trim().isEmpty) {
+      line = fallback ?? 'Sorry, could you say that again?';
+    }
     transcript.add(ExamLine('partner', part, line));
     notifyListeners();
     if (_canHear) {
@@ -770,7 +797,13 @@ class ExamController extends ChangeNotifier {
 
   List<Map<String, dynamic>> _historyForApi() => transcript
       .takeLast(20)
-      .map((l) => {'speaker': l.speaker, 'part': l.part, 'text': l.text})
+      .where((l) => l.text.trim().isNotEmpty)
+      .map((l) => {
+            'speaker': l.speaker,
+            // Never send part 0 (a pre-part line): clamp to part 1.
+            'part': l.part >= 1 && l.part <= 3 ? l.part : 1,
+            'text': l.text,
+          })
       .toList();
 
   // =================================================================

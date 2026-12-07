@@ -25,10 +25,13 @@ export function validateMarkHistory(history) {
     if (typeof line.text !== 'string' || line.text.length > 2000) {
       throw new MarkValidationError(`history[${i}].text must be a string of at most 2000 chars`);
     }
+    if (line.text.trim() === '') continue; // drop empty lines
+    // A bad/missing part does NOT reject the line: drop the field.
     if (line.part !== undefined && ![1, 2, 3].includes(line.part)) {
-      throw new MarkValidationError(`history[${i}].part must be 1, 2 or 3`);
+      const { part: _badPart, ...rest } = line;
+      cleaned.push(rest);
+      continue;
     }
-    if (!line.text.trim()) continue; // drop empty lines
     cleaned.push(line);
   }
   if (!cleaned.some((l) => l.speaker === 'student')) {
