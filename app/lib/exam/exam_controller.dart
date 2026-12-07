@@ -344,12 +344,16 @@ class ExamController extends ChangeNotifier {
   Future<void> _waitForStudentAnswer() async {
     _answerCompleter = Completer<void>();
     phase = 'awaiting_answer';
+    if (part == 3) turnHint = 'Your turn';
     notifyListeners();
     await _answerCompleter!.future;
     _answerCompleter = null;
   }
 
   Future<void> _beginPart3() async {
+    // part set FIRST so the mind-map card is visible while Puan Rohana
+    // introduces the situation (BUG 2).
+    part = 3;
     phase = 'speaking';
     notifyListeners();
     await _sayInterlocutor(_p3Lead);
@@ -361,13 +365,26 @@ class ExamController extends ChangeNotifier {
   Future<void> _beginPart3Core() async {
     part = 3;
     partnerTurn = 0;
+    _decisionStarted = false;
+    turnHint = 'Look at the mind map — 20 seconds';
+    notifyListeners();
     _logScript('Part 3 begins: Discussion — 20 s to look at the mind map');
     _partStart = DateTime.now().add(const Duration(seconds: -20)); // look time
     _startTimer();
 
-    // 20 s to look at the mind map
-    await Future.delayed(const Duration(seconds: 20));
+    // 20 s to look at the mind map (countdown shown via turnHint)
+    for (var remaining = 20; remaining > 0 && _running; remaining--) {
+      await Future.delayed(const Duration(seconds: 1));
+      if (!_running) return;
+      turnHint = remaining > 1 ? 'Look at the mind map — $remaining seconds' : 'Look at the mind map — 1 second';
+      notifyListeners();
+    }
     if (!_running) return;
+    // Who starts: Puan Rohana asks the partner (fixed script line).
+    _logScript('Partner starts (fixed script)');
+    await _sayInterlocutor('$partnerName, would you like to start?');
+    turnHint = '$partnerName starts';
+    notifyListeners();
     await _partnerOpens();
   }
 
@@ -401,6 +418,7 @@ class ExamController extends ChangeNotifier {
   Future<void> _partnerOpens() async {
     partnerTurn = 1;
     phase = 'awaiting_answer';
+    turnHint = 'Your turn — reply to $partnerName';
     notifyListeners();
     await _sayPartner(null);
   }
@@ -408,6 +426,9 @@ class ExamController extends ChangeNotifier {
   /// Part 3 exchange flow: A answers -> Dex picks B's move -> B speaks ->
   /// A answers. After 2 exchanges, the decision phase begins.
   Future<void> _handlePart3Exchange() async {
+    // The decision phase owns the flow now: its answers arrive through the
+    // _answerCompleter path, never here.
+    if (_decisionStarted) return;
     if (secondsLeft < 25 || partnerTurn >= 2) {
       await _beginDecisionPhase();
       return;
@@ -426,6 +447,8 @@ class ExamController extends ChangeNotifier {
   /// partner speaks -> A answers -> partner concludes -> further_q to A ->
   /// A answers -> partner answers -> 'Do you agree?' -> A answers -> end.
   Future<void> _beginDecisionPhase() async {
+    if (_decisionStarted) return; // re-entry guard (see comment on the flag)
+    _decisionStarted = true;
     _logScript('Decision phase — one minute to decide together');
     phase = 'speaking';
     notifyListeners();
@@ -529,8 +552,9 @@ class ExamController extends ChangeNotifier {
     phase = 'thinking';
     notifyListeners();
 
-    // If the clock ran out during this answer, end the part — no Dex call.
-    if (_timeUp) {
+    // If the clock ran out during this answer, end the part — no Dex call
+    // (unless the decision phase owns the flow now).
+    if (_timeUpStillApplies) {
       await _endCurrentPart();
       return;
     }
@@ -627,6 +651,11 @@ class ExamController extends ChangeNotifier {
     final phaseBefore = phase;
     speakingWho = 'interlocutor';
     phase = 'speaking';
+    if (part == 3 && _decisionStarted && phaseBefore == 'awaiting_answer' && _answerCompleter != null) {
+      turnHint = 'Your turn'; // decision-phase questions come back to you
+    } else {
+      turnHint = null;
+    }
     notifyListeners();
     transcript.add(ExamLine('interlocutor', part, line));
     notifyListeners();
@@ -638,7 +667,7 @@ class ExamController extends ChangeNotifier {
     // Restore the caller's phase: if the student's turn was open before
     // Puan Rohana spoke (e.g. she asked the question), keep it open —
     // otherwise the answer controls never reappear.
-    if (_timeUp) {
+    if (_timeUpStillApplies) {
       // Clock ran out while she was speaking: end the part now.
       await _endCurrentPart();
       return;
@@ -725,6 +754,7 @@ class ExamController extends ChangeNotifier {
         : "I think that's a good point. What do you think?";
     speakingWho = 'partner';
     phase = 'speaking';
+    turnHint = null; // clear while B speaks
     notifyListeners();
     transcript.add(ExamLine('partner', part, text));
     notifyListeners();
@@ -732,7 +762,7 @@ class ExamController extends ChangeNotifier {
       await _voice.say(text, 'partner', partnerName).catchError((_) {});
     }
     speakingWho = null;
-    if (_timeUp) {
+    if (_timeUpStillApplies) {
       await _endCurrentPart();
       return;
     }
@@ -750,6 +780,7 @@ class ExamController extends ChangeNotifier {
   }) async {
     speakingWho = 'partner';
     phase = 'speaking';
+    turnHint = null; // clear while B speaks
     notifyListeners();
     String line;
     try {
@@ -784,12 +815,13 @@ class ExamController extends ChangeNotifier {
     }
     speakingWho = null;
     // If the clock ran out while B was speaking, end the part now
-    // instead of handing the turn back.
-    if (_timeUp) {
+    // instead of handing the turn back (unless the decision phase runs).
+    if (_timeUpStillApplies) {
       await _endCurrentPart();
       return;
     }
     phase = 'awaiting_answer';
+    if (part == 3) turnHint = 'Your turn — reply to $partnerName';
     notifyListeners();
   }
 
@@ -843,7 +875,7 @@ class ExamController extends ChangeNotifier {
     _recordingPath = null;
     if (result == null) {
       // If the clock ran out during this answer, end the part now.
-      if (_timeUp) {
+      if (_timeUpStillApplies) {
         await _endCurrentPart();
         return;
       }
@@ -857,7 +889,7 @@ class ExamController extends ChangeNotifier {
     // Empty/whisper-empty transcript: don't record it, don't advance —
     // ask the student to try again.
     if (result.text.trim().isEmpty) {
-      if (_timeUp) {
+      if (_timeUpStillApplies) {
         // Time up with no words: keep the transcript honest.
         transcript.add(ExamLine('student', part, '(no answer)'));
         phase = 'speaking';
@@ -873,8 +905,8 @@ class ExamController extends ChangeNotifier {
     _retryMessage = null;
 
     // studentAnswered consults Dex only when time remains; on time-up the
-    // part ends directly instead.
-    if (_timeUp) {
+    // part ends directly instead (unless the decision phase runs).
+    if (_timeUpStillApplies) {
       transcript.add(ExamLine('student', part, result.text));
       phase = 'speaking';
       notifyListeners();
@@ -887,6 +919,9 @@ class ExamController extends ChangeNotifier {
   /// Shown under the answer controls when a transcription came back empty.
   String? _retryMessage;
   String? get retryMessage => _retryMessage;
+
+  /// Who should speak next (shown as a pill under the subtitles).
+  String? turnHint;
 
   Fluency? lastFluency;
 
@@ -968,6 +1003,16 @@ class ExamController extends ChangeNotifier {
 
   bool _timeUp = false;
 
+  /// Part 3's decision phase is a fixed script that must always run to the
+  /// end. Once _decisionStarted is true, every time-up shortcut is ignored
+  /// (else _sayInterlocutor(_p3Decide) would call _endCurrentPart ->
+  /// _beginDecisionPhase again -> infinite recursion) and _beginDecisionPhase
+  /// itself is re-entry safe.
+  bool _decisionStarted = false;
+
+  /// Time-up only short-circuits turns OUTSIDE the decision phase.
+  bool get _timeUpStillApplies => _timeUp && !(part == 3 && _decisionStarted);
+
   /// Part time limit reached. Never fires twice (guard flag), and never
   /// cuts off someone mid-turn: if Puan Rohana or Aina is speaking, or the
   /// student is recording/uploading, the part ends right after that turn
@@ -998,9 +1043,12 @@ class ExamController extends ChangeNotifier {
       await _finishPart1();
     } else if (part == 2) {
       await _finishPart2();
-    } else {
+    } else if (!_decisionStarted) {
+      // Part 3's time-up flows INTO the decision phase (which then runs
+      // to the end, ignoring further time-ups).
       await _beginDecisionPhase();
     }
+    // If the decision phase already started, it owns the ending.
   }
 
   void _stopTimer() {

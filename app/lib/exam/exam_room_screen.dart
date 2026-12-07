@@ -226,6 +226,24 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
               ),
               const SizedBox(height: 8),
               _subtitleBar(c),
+              if (c.turnHint != null) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: LisanTheme.accentYellow.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(40),
+                      border: Border.all(color: LisanTheme.accentYellow),
+                    ),
+                    child: Text(
+                      c.turnHint!,
+                      style: LisanTheme.bodyBold(size: 11),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               _activeCard(c),
             ],
@@ -719,7 +737,7 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
                 label: Text(
                   c.phase == 'recording'
                       ? 'Stop and send'
-                      : (c.part == 3 ? 'Tap to reply to Aina' : 'Tap to speak'),
+                      : (c.part == 3 ? 'Tap to reply to ${widget.partnerName}' : 'Tap to speak'),
                 ),
               ),
             ),
