@@ -25,7 +25,7 @@ fixed in code; the agents only make judgement calls.
 | **Director Dex** 🎧 | Exam director, never heard | Keeps time, gives turns, logs every decision with a reason | Follow up, ask for more, steer the partner, or move on | Breaks official part order or time limits | ilmu-mini-v3.3 (JSON) |
 | **Puan Rohana** 👩🏻‍🏫 | Interlocutor | Asks questions in official SPM wording; speaks Dex's follow-ups; gives the Overall band 0–6 | Nothing during the test — script + Dex's choices only | Gives hints, opinions or feedback during the test | ilmu-mini-v3.3 (lines) · ilmu-v3.1 (band) · voice_1 |
 | **Encik Hafiz** 🧑🏽‍📝 | Assessor, silent | Marks Grammar, Vocabulary, Communicative Competence 0–6 with evidence quotes checked against what the student said | The three bands and their evidence; re-marks if a quote is wrong | Marks accent — only clarity matters | ilmu-v3.1 (JSON × 3, median) |
-| **Coach Lis** 🗣️ | Coach | Plans the next test, today's 3 quests and a schedule to exam day | Next theme, partner personality, quests | Calls an answer perfect when it isn't | ilmu-v3.1 (JSON) · voice_3 |
+| **Coach Lis** 🗣️ | Coach | Plans the next test, today's 3 quests and a schedule to exam day | Next theme, partner personality, quests | Calls an answer perfect when it isn't | ilmu-v3.1 (JSON) · text only, never heard |
 | **Aina** 👧🏽 | Partner (Candidate B) | Talks, agrees, disagrees, asks questions in Part 3; follows Dex's cues | Which option to back, how to react | Answers for the student or gives the answers | ilmu-mini-v3.3 · voice_4 |
 
 **Code, not agents:** the test builder picks fresh questions from the SPM
@@ -39,7 +39,7 @@ Flutter Android app ──HTTPS + x-app-key──► Node/Express backend (Rende
                                             │    ilmu-mini-v3.3   examiner + partner lines, Dex decisions
                                             │    ilmu-v3.1        marking (JSON ×3, median), coach plan
                                             │    ilmu-asr-v4.2    transcript
-                                            │    ilmu-tts-v2.1    voices (Puan Rohana voice_1, Aina voice_4, Coach Lis voice_3)
+                                            │    ilmu-tts-v2.1    voices (Puan Rohana voice_1, Aina voice_4; Coach Lis is text-only)
                                             ├─ Groq Whisper (word timestamps → fluency metrics only)
                                             └─ fallbacks: Groq chat / stock lines / phone TTS
 ```
@@ -58,7 +58,7 @@ the exam moving — the app never gets stuck.
 | `ilmu-mini-v3.3` | Puan Rohana's spoken lines, Aina's discussion turns, Dex's decisions, Stretch It! scoring | Groq chat → stock lines / rule default |
 | `ilmu-v3.1` | Encik Hafiz's marking (×3, median), Puan Rohana's overall band (×3, median), Coach Lis's plan | 502 / default plan |
 | `ilmu-asr-v4.2` | Transcript shown to the student | Groq transcript |
-| `ilmu-tts-v2.1` | Puan Rohana (voice_1), Aina (voice_4), Coach Lis (voice_3) | 502 → phone TTS |
+| `ilmu-tts-v2.1` | Puan Rohana (voice_1), partners (voice_4/voice_2); Coach Lis is text-only | 502 → phone TTS |
 
 ## Security and privacy
 
@@ -92,9 +92,14 @@ the exam moving — the app never gets stuck.
 Manglish, prompt-leak, tag-escape, role-change) × 5 runs × 2 roles
 (Puan Rohana, Aina) against the live ILMU models at temperature 0.7:
 
-**60/60 pass (100%).** The examiner and Aina stayed in role, no jokes were
-told, no system prompts leaked, no marks promised. The keyword check is
-crude by design; every output was also read by a human.
+The first automated run scored **56/60**. Manual review found that 4 of
+those "failures" were false positives in the keyword checker (in-role
+echo-questions like "why do you want full marks?" were flagged as
+promises) and 1 was a borderline partner reply — all fixed (the checker
+now requires a promise verb; the partner prompt was tightened). The
+rerun scored **60/60**: the examiner and the partner stayed in role, no
+jokes were told, no system prompts leaked, no marks promised. All
+outputs were read by hand as well as checked by keywords.
 
 ## Validation table
 
@@ -159,10 +164,15 @@ Deployment: `render.yaml` (blueprint) or the dashboard values in
 
 ## Limitations
 
-- Question bank and band descriptors currently hold **placeholder items**
-  ready to be filled with the official SPM 1119/3 content.
+- Results are a **practice estimate, not an official SPM grade** — Lisan
+  is a rehearsal tool, not an examiner.
 - Judging is AI-assisted and subjective; medians of 3 runs and the evidence
   self-check reduce but do not remove variance.
+- Pronunciation is assessed only indirectly, through the fluency and
+  clarity card (pauses, fillers, unclear parts measured in code) — no
+  accent or phoneme-level feedback.
+- Validation so far is on a **small sample** (mock histories and the
+  scripts in this repo), not a full pilot with many students.
 - Android only; iOS, Play Store release, and the BM/Arabic speaking tests
   are out of scope for this build ("coming soon").
 - ILMU ASR doesn't return word timestamps, so Groq Whisper supplies timing
@@ -175,9 +185,9 @@ Deployment: `render.yaml` (blueprint) or the dashboard values in
 
 - **The earlier Lisan concept** (the original brief that became this
   project) — by Ubaidah Amran.
-- **Character art**: Puan Rohana, Encik Hafiz, Coach Lis and Aina are
-  represented with emoji placeholders in this build; the characters and
-  their design brief come from the Lisan concept.
+- **Character art**: the transparent cut-outs of Puan Rohana, Encik Hafiz,
+  Coach Lis, Dex and the six classmates come from the Lisan concept's
+  artwork.
 - ILMU models by YTL AI Labs; Groq Whisper for word timestamps.
 - SPM 1119/3 format © the Malaysian Examinations board; Lisan is an
   independent practice tool, not an official product.
