@@ -447,7 +447,7 @@ class ExamController extends ChangeNotifier {
 
     // B answers the further question too.
     _logScript('Further question to B (fixed script)');
-    await _sayPartnerAnswerCard();
+    await _sayPartnerAnswerQuestion();
 
     // Final agreement check.
     await _sayInterlocutor('Do you agree?');
@@ -659,6 +659,16 @@ class ExamController extends ChangeNotifier {
     );
   }
 
+  /// Part 3's further_q to the partner: B answers the interlocutor's
+  /// question with its own opinion and reason.
+  Future<void> _sayPartnerAnswerQuestion() async {
+    await _sayPartnerTurn(
+      part: 3,
+      partnerTask: 'answer_question',
+      fallback: 'I think it would be really useful for us, because it helps us work together.',
+    );
+  }
+
   /// B concludes the decision phase: an AI line based on the actual
   /// discussion (never a hard-coded claim of agreement), with a neutral
   /// stock fallback.
@@ -672,15 +682,18 @@ class ExamController extends ChangeNotifier {
     );
   }
 
-  /// Candidate B's own long turn: 5-6 sentences on B's card.
+  /// Candidate B's own long turn: the cue carries the topic + prompts.
   Future<void> _sayPartnerLongTurn() async {
     final card = _cardB;
     final topic = card['topic'] as String? ?? '';
     final prompts = (card['prompts'] as List?)?.cast<String>() ?? const <String>[];
-    // A fixed cue describing B's task — the model fills in the content.
-    final cue = 'Give your long turn about "$topic". Cover these prompts: '
-        '${prompts.join('; ')}. Speak 5-6 sentences, then stop.';
-    await _sayPartnerTurn(part: 2, cue: cue);
+    final cue = 'Topic: "$topic". Prompts to cover: ${prompts.join('; ')}.';
+    await _sayPartnerTurn(
+      part: 2,
+      partnerTask: 'long_turn',
+      cue: cue,
+      fallback: "I'd like to talk about $topic. It's important to me because it's part of my daily life.",
+    );
   }
 
   /// A scripted partner line (name, conclusions) — spoken as-is.
@@ -734,7 +747,8 @@ class ExamController extends ChangeNotifier {
         history: _historyForApi(),
       );
     } catch (_) {
-      line = fallback ?? cue ?? "I think that's a good point. What do you think?"; // stock fallback
+      // Never speak a cue/instruction aloud: fallback only.
+      line = fallback ?? 'Sorry, could you say that again?';
     }
     transcript.add(ExamLine('partner', part, line));
     notifyListeners();

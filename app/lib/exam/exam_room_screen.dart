@@ -223,12 +223,11 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
                 partnerName: widget.partnerName,
                 speakingWho: c.speakingWho,
                 roomLevel: _roomLevel,
-                deskCard: _deskCard(c),
               ),
               const SizedBox(height: 8),
               _subtitleBar(c),
               const SizedBox(height: 8),
-              if (c.part == 3) _ideaButtons(c),
+              _activeCard(c),
             ],
           ),
         ),
@@ -268,8 +267,8 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
           borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
           child: Container(
             padding: EdgeInsets.symmetric(
-              horizontal: iconOnly ? 10 : 12,
-              vertical: iconOnly ? 9 : 8,
+              horizontal: iconOnly ? 10 : 11,
+              vertical: iconOnly ? 8 : 7,
             ),
             decoration: BoxDecoration(
               color: LisanTheme.nightPanel,
@@ -284,73 +283,168 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
 
   // ---------- Dex chip ----------
 
-  Widget _dexChip() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: LisanTheme.nightPanel,
-        borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 22,
-            height: 22,
-            child: ClipOval(
-              child: Image.asset(
-                LisanTheme.dexArt,
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
+  Widget _dexChip({bool compact = false}) {
+    return Tooltip(
+      message: 'Dex directing',
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: LisanTheme.nightPanel,
+          borderRadius: BorderRadius.circular(LisanTheme.radiusButton),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: ClipOval(
+                child: Image.asset(
+                  LisanTheme.dexArt,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 6),
-          Text('Dex directing', style: LisanTheme.bodyBold(size: 10, color: Colors.white)),
-        ],
+            const SizedBox(width: 6),
+            if (!compact)
+              Text('Dex directing', style: LisanTheme.bodyBold(size: 10, color: Colors.white)),
+          ],
+        ),
       ),
     );
   }
 
   // ---------- the card on your desk (Part 2 / 3) ----------
 
-  Widget? _deskCard(ExamController c) {
-    if (c.part != 2 && c.part != 3) return null;
+  // ---------- the active card (below the subtitles, full width) ----------
+
+  Widget _activeCard(ExamController c) {
+    if (c.part == 2) return _part2Card(c);
+    if (c.part == 3) return _part3MindMap();
+    return const SizedBox.shrink();
+  }
+
+  Widget _part2Card(ExamController c) {
     final p2 = widget.test['part2'] as Map<String, dynamic>;
-    final isBTurn = p2['cardA'] != null && c.speakingWho == 'partner' && c.part == 2;
-    String label;
-    String? topic;
-    if (c.part == 3) {
-      label = 'PART 3 · MIND MAP';
-    } else {
-      final card = (isBTurn ? p2['cardB'] : (p2['cardA'] ?? p2)) as Map<String, dynamic>;
-      label = isBTurn ? "PARTNER'S CARD · PART 2" : 'YOUR CARD · PART 2';
-      topic = card['topic'] as String?;
-    }
-    return Transform.rotate(
-      angle: -2 * 3.14159 / 180,
-      child: Container(
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: LisanTheme.accentYellow, width: 1.5),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: LisanTheme.label(size: 8, color: LisanTheme.primary)),
-            if (topic != null)
-              Flexible(
-                child: Text(
-                  topic,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: LisanTheme.bodyBold(size: 9),
+    final isBTurn = p2['cardA'] != null && c.speakingWho == 'partner';
+    final card = (isBTurn ? p2['cardB'] : (p2['cardA'] ?? p2)) as Map<String, dynamic>;
+    final topic = card['topic'] as String? ?? '';
+    final prompts = (card['prompts'] as List?)?.cast<String>() ?? const <String>[];
+    final label = isBTurn ? "${widget.partnerName.toUpperCase()}'S CARD" : 'YOUR CARD';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: LisanTheme.card,
+        borderRadius: BorderRadius.circular(18),
+        border: isBTurn
+            ? Border.all(color: LisanTheme.cardBorder, width: 1.4)
+            : DashedBorder(color: const Color(0xFFE0B800), width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: LisanTheme.label(size: 11, color: LisanTheme.primary)),
+          const SizedBox(height: 4),
+          Text(topic, style: LisanTheme.heading(size: 17)),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = 0; i < prompts.length; i += 2)
+                      _promptRow(prompts[i], light: isBTurn),
+                  ],
                 ),
               ),
-          ],
-        ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = 1; i < prompts.length; i += 2)
+                      _promptRow(prompts[i], light: isBTurn),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _promptRow(String text, {bool light = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('\u2022  ', style: LisanTheme.body(size: 12, color: LisanTheme.primary)),
+          Expanded(
+            child: Text(
+              'You should say: $text',
+              style: LisanTheme.body(size: 12, color: light ? LisanTheme.muted : LisanTheme.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _part3MindMap() {
+    final task = widget.test['part3'] as Map<String, dynamic>;
+    final options = (task['options'] as List?)?.cast<String>() ?? const <String>[];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: LisanTheme.card,
+        borderRadius: BorderRadius.circular(18),
+        border: DashedBorder(color: const Color(0xFFE0B800), width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('PART 3 \u00b7 MIND MAP', style: LisanTheme.label(size: 11, color: LisanTheme.primary)),
+          const SizedBox(height: 4),
+          Text(task['situation'] as String? ?? '', style: LisanTheme.body(size: 13)),
+          const SizedBox(height: 8),
+          Column(
+            children: [
+              for (var i = 0; i < options.length; i += 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Expanded(child: _optionChip(options[i])),
+                      const SizedBox(width: 8),
+                      Expanded(child: i + 1 < options.length ? _optionChip(options[i + 1]) : const SizedBox.shrink()),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _optionChip(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: LisanTheme.rohana.bg,
+        borderRadius: BorderRadius.circular(40),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: LisanTheme.bodyBold(size: 11, color: LisanTheme.rohana.fg),
       ),
     );
   }
@@ -504,30 +598,33 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          // Row 2: chips; icon-only under 380 px wide.
+          const SizedBox(height: 6),
+          // Row 2: compact pills on ONE line; icon-only under 380 px.
           Builder(
             builder: (context) {
               final narrow = MediaQuery.of(context).size.width < 380;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  _dexChip(),
-                  _headerChip(
-                    onTap: _showTranscript,
-                    icon: Icons.receipt_long,
-                    label: 'Transcript',
-                    iconOnly: narrow,
-                  ),
-                  _headerChip(
-                    onTap: () => setState(() => _showJudge = !_showJudge),
-                    icon: Icons.visibility,
-                    label: 'Judge view',
-                    iconOnly: narrow,
-                    active: _showJudge,
-                  ),
-                ],
+              return SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    _dexChip(compact: narrow),
+                    _headerChip(
+                      onTap: _showTranscript,
+                      icon: Icons.receipt_long,
+                      label: 'Transcript',
+                      iconOnly: narrow,
+                    ),
+                    _headerChip(
+                      onTap: () => setState(() => _showJudge = !_showJudge),
+                      icon: Icons.visibility,
+                      label: 'Judge view',
+                      iconOnly: narrow,
+                      active: _showJudge,
+                    ),
+                  ],
+                ),
               );
             },
           ),
@@ -558,44 +655,6 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
   // ---------- Part 2 cue card ----------
 
   // ---------- Part 3 idea buttons ----------
-
-  Widget _ideaButtons(ExamController c) {
-    final task = widget.test['part3'] as Map<String, dynamic>;
-    final options = (task['options'] as List).cast<String>();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: LisanTheme.cardBox(),
-          child: Text(
-            task['situation'] as String,
-            style: LisanTheme.body(size: 13, color: LisanTheme.muted),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var i = 0; i < options.length; i++)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: i == 1 ? LisanTheme.accentYellow : LisanTheme.rohana.bg,
-                  borderRadius: BorderRadius.circular(LisanTheme.radiusChip),
-                ),
-                child: Text(
-                  options[i],
-                  style: LisanTheme.bodyBold(size: 12, color: i == 1 ? LisanTheme.ink : LisanTheme.rohana.fg),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
 
   // ---------- latest speaker bubble ----------
 

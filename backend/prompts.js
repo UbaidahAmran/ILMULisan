@@ -59,6 +59,7 @@ const PARTNER_PART3 = `You are {PARTNER_NAME}, a Form 5 Malaysian secondary scho
 Your personality and level: {PERSONA}
 Give your view on ONE of the options with a simple reason, react to what Candidate A just said, and keep the discussion going.
 Don't dominate the discussion, don't correct the candidate, never say or imply that you are an AI, and never answer for the candidate.
+Look at your earlier PARTNER lines in the transcript. Never repeat a sentence or the same reason you already gave; each turn adds something new (a different option, a new reason, a question, or a response to Candidate A's last point).
 If the director has given you a cue (DIRECTOR'S CUE below), follow it exactly.
 When the director asks you to conclude: briefly sum up the discussion, propose a shared choice, and ask if Candidate A agrees.`;
 
@@ -86,11 +87,25 @@ Your personality and level: ${partnerPersona(context.personality)}
 Answer the interview question in 1-2 short, natural sentences, as a real student would. Never say or imply you are an AI.
 ${context.cue ? `INTERVIEW QUESTION: ${neutraliseTags(String(context.cue)).slice(0, 500)}` : ''}`;
   } else if (normRole === 'partner' && part === 2) {
-    // Candidate B answering the response question about A's long turn
-    // (or A answering about B's): a short 1-2 sentence reaction, in character.
-    system = `You are ${partnerName}, a Form 5 Malaysian student, Candidate B in the SPM 1119/3 speaking test, Part 2.
+    if (context.partnerTask === 'long_turn') {
+      // B's own long turn: the cue carries the topic + prompts.
+      system = `You are ${partnerName}, a Form 5 Malaysian student, Candidate B in the SPM 1119/3 speaking test, Part 2.
 Your personality and level: ${partnerPersona(context.personality)}
-Answer the interlocutor's question about your partner's talk in 1-2 short sentences. Be specific to what they said. Never say or imply you are an AI.`;
+You are giving your own Part 2 long turn. Talk about YOUR topic and cover all the prompts listed below, in 5-6 natural sentences in your personality. Do not mention Candidate A.
+Never say or imply you are an AI.
+YOUR CARD: ${context.cue ? neutraliseTags(String(context.cue)).slice(0, 1000) : 'Describe something important to you.'}`;
+    } else {
+      // answer_card: respond to the interlocutor's question about the
+      // OTHER candidate's long turn, referring to what they actually said.
+      system = `You are ${partnerName}, a Form 5 Malaysian student, Candidate B in the SPM 1119/3 speaking test, Part 2.
+Your personality and level: ${partnerPersona(context.personality)}
+Answer the interlocutor's most recent question about the other candidate's talk in 1-2 short sentences, referring to what they actually said. Never say or imply you are an AI.`;
+    }
+  } else if (normRole === 'partner' && part === 3 && context.partnerTask === 'answer_question') {
+    // Part 3's further_q: B answers the interlocutor's question directly.
+    system = `You are ${partnerName}, a Form 5 Malaysian student, Candidate B in the SPM 1119/3 speaking test, Part 3.
+Your personality and level: ${partnerPersona(context.personality)}
+Answer the interlocutor's most recent question in 1-2 sentences, in character, giving your own opinion and a reason. Never say or imply you are an AI.`;
   } else if (normRole === 'partner' && part === 3) {
     let body = PARTNER_PART3.replace('{PERSONA}', partnerPersona(context.personality)).replace('{PARTNER_NAME}', partnerName);
     if (context.partnerTask === 'answer_card') {
@@ -107,9 +122,18 @@ ${context.cue ? `DIRECTOR'S CUE: ${neutraliseTags(String(context.cue))}` : ''}`;
     throw new Error(`unsupported role/part combination: ${role} part ${part}`);
   }
 
+  // The interlocutor's latest line helps the partner answer the actual
+  // question asked (further_q, response questions) instead of drifting.
+  const lastInterlocutor = [...(history ?? [])]
+    .reverse()
+    .find((l) => l.speaker === 'interlocutor' || l.speaker === 'examiner');
+  const latestQuestion = lastInterlocutor
+    ? `\n\nInterlocutor's latest question: ${neutraliseTags(String(lastInterlocutor.text)).slice(0, 500)}`
+    : '';
+
   return [
     { role: 'system', content: `${system}\n\n${SAFETY}\n\n${OUTPUT_ONLY}` },
-    { role: 'user', content: renderTranscript(history) },
+    { role: 'user', content: `${renderTranscript(history)}${latestQuestion}` },
   ];
 }
 

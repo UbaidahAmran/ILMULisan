@@ -124,15 +124,16 @@ function validateTurn(body) {
       bad(`context.partnerTurn must be an integer 1-10`);
     }
   }
-  for (const key of ['personality', 'cue']) {
-    if (context[key] !== undefined) {
-      if (typeof context[key] !== 'string' || context[key].length > 300) {
-        bad(`context.${key} must be a string of at most 300 chars`);
-      }
+  if (context.personality !== undefined) {
+    if (!['chatty', 'average', 'shy'].includes(context.personality)) {
+      bad('context.personality must be chatty, average or shy');
     }
   }
-  if (context.personality !== undefined && !['chatty', 'average', 'shy'].includes(context.personality)) {
-    bad(`context.personality must be chatty, average or shy`);
+  // Cues can carry a full Part 2 long-turn brief (topic + 4 prompts).
+  if (context.cue !== undefined) {
+    if (typeof context.cue !== 'string' || context.cue.length > 1000) {
+      bad('context.cue must be a string of at most 1000 chars');
+    }
   }
   for (const key of ['partnerName', 'partnerTask']) {
     if (context[key] !== undefined) {
@@ -172,6 +173,8 @@ api.post('/turn', async (req, res, next) => {
     ) {
       line = line.slice(1, -1).trim();
     }
+    // Spoken lines must not carry markdown (bold headers etc.).
+    line = line.replaceAll('**', '');
     const words = line.split(/\s+/).filter(Boolean);
     if (words.length > 70) {
       line = words.slice(0, 70).join(' ');

@@ -226,3 +226,61 @@ class LisanTheme {
         ),
       );
 }
+
+/// A dashed border for the cue-card look (yellow dashed rim).
+class DashedBorder extends Border {
+  final Color color;
+  final double width;
+
+  const DashedBorder({required this.color, this.width = 2})
+      : super();
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.all(width);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => Path()..addRect(rect.deflate(width));
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => Path()..addRect(rect);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection, BoxShape shape = BoxShape.rectangle, BorderRadius? borderRadius}) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = width
+      ..style = PaintingStyle.stroke;
+    // Dashes around the perimeter.
+    const dash = 8.0;
+    const gap = 5.0;
+    final per = 2 * (rect.width + rect.height);
+    final r = rect.deflate(width / 2);
+    var walked = 0.0;
+    while (walked < per) {
+      final t1 = walked / per;
+      final t2 = (walked + dash) / per;
+      canvas.drawLine(_pointOn(r, t1), _pointOn(r, t2.clamp(0.0, 1.0)), paint);
+      walked += dash + gap;
+    }
+  }
+
+  static Offset _pointOn(Rect r, double t) {
+    final w = r.width;
+    final h = r.height;
+    final per = 2 * (w + h);
+    var d = t * per;
+    if (d <= w) return Offset(r.left + d, r.top);
+    d -= w;
+    if (d <= h) return Offset(r.right, r.top + d);
+    d -= h;
+    if (d <= w) return Offset(r.right - d, r.bottom);
+    d -= w;
+    return Offset(r.left, r.bottom - d);
+  }
+
+  @override
+  bool get isUniform => true;
+
+  @override
+  DashedBorder scale(double t) => DashedBorder(color: color, width: width * t);
+}

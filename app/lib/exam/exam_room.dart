@@ -17,7 +17,6 @@ class ExamRoom extends StatelessWidget {
   final String partnerName;
   final String? speakingWho; // interlocutor | partner | student | null
   final int roomLevel; // 1 classroom, 3 sunset, 4 night library
-  final Widget? deskCard; // the small card on the student's desk (P2/P3)
   final bool soundBars; // animated bars beside the active speaker's tag
 
   const ExamRoom({
@@ -25,7 +24,6 @@ class ExamRoom extends StatelessWidget {
     required this.partnerName,
     required this.speakingWho,
     required this.roomLevel,
-    this.deskCard,
     this.soundBars = true,
   });
 
@@ -284,7 +282,6 @@ class ExamRoom extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           border: Border(bottom: BorderSide(color: const Color(0xFFA86E37), width: h * 0.02)),
         ),
-        child: deskCard,
       ),
     );
   }
