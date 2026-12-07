@@ -89,12 +89,25 @@ class _WarmupGate extends StatefulWidget {
   State<_WarmupGate> createState() => _WarmupGateState();
 }
 
+enum _WarmState { connecting, ready, offline, misconfigured }
+
 class _WarmupGateState extends State<_WarmupGate> {
   _WarmState _state = _WarmState.connecting;
 
   @override
   void initState() {
     super.initState();
+    // A build without --dart-define=API_BASE/APP_KEY fails every call in
+    // confusing ways — catch it here with a clear message instead.
+    if (Api.baseUrl.isEmpty || Api.appKey.isEmpty) {
+      _state = _WarmState.misconfigured;
+      return;
+    }
+    _warmUp();
+  }
+
+  void _warmUp() {
+    setState(() => _state = _WarmState.connecting);
     Api.warmUp().then((_) {
       if (mounted) setState(() => _state = _WarmState.ready);
     }).catchError((_) {
@@ -104,6 +117,32 @@ class _WarmupGateState extends State<_WarmupGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (_state == _WarmState.misconfigured) {
+      return Scaffold(
+        backgroundColor: LisanTheme.background,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('🛠️', style: TextStyle(fontSize: 44)),
+                const SizedBox(height: 12),
+                Text('This build is missing its server settings', style: LisanTheme.heading(size: 20)),
+                const SizedBox(height: 6),
+                Text(
+                  'The app was built without a server address, so it can\'t '
+                  'reach the exam room. Please install a properly built '
+                  'release of Lisan.',
+                  textAlign: TextAlign.center,
+                  style: LisanTheme.body(size: 13, color: LisanTheme.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     if (_state == _WarmState.connecting) {
       return Scaffold(
         backgroundColor: LisanTheme.background,
@@ -143,19 +182,29 @@ class _WarmupGateState extends State<_WarmupGate> {
               children: [
                 const Text('📡', style: TextStyle(fontSize: 44)),
                 const SizedBox(height: 12),
-                Text('Can\'t reach the exam room', style: LisanTheme.heading(size: 20)),
+                Text('Lisan can\'t reach its server', style: LisanTheme.heading(size: 20)),
                 const SizedBox(height: 6),
                 Text(
                   'Check your internet connection — Lisan needs it for the '
-                  'speaking test. You can still look around the app.',
+                  'speaking test.',
                   textAlign: TextAlign.center,
                   style: LisanTheme.body(size: 13, color: LisanTheme.muted),
                 ),
                 const SizedBox(height: 20),
-                ElevatedButton(
-                  style: LisanTheme.primaryOnLight(),
-                  onPressed: () => setState(() => _state = _WarmState.ready),
-                  child: const Text('Continue'),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    ElevatedButton(
+                      style: LisanTheme.primaryOnLight(),
+                      onPressed: _warmUp,
+                      child: const Text('Retry'),
+                    ),
+                    const SizedBox(width: 12),
+                    TextButton(
+                      onPressed: () => setState(() => _state = _WarmState.ready),
+                      child: const Text('Continue anyway'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -167,4 +216,3 @@ class _WarmupGateState extends State<_WarmupGate> {
   }
 }
 
-enum _WarmState { connecting, ready, offline }
