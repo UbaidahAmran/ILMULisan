@@ -20,6 +20,7 @@ import {
 } from './prompts.js';
 import { computeFluency } from './fluency.js';
 import { aggregateBand, studentText, quoteIsReal, pickEvidenceRun } from './marking.js';
+import { validateMarkHistory } from './mark-validate.js';
 import { dexRuleDecision } from './dex-rules.js';
 import * as rubric from './rubric.js';
 
@@ -521,29 +522,12 @@ api.post('/tts', async (req, res, next) => {
 
 // ---------- marking (Encik Hafiz + Puan Rohana, ilmu-v3.1) ----------
 
-function validateMarkHistory(history) {
-  if (!Array.isArray(history) || history.length === 0 || history.length > 60) {
-    bad('history must be a non-empty array of at most 60 lines');
-  }
-  for (const [i, line] of history.entries()) {
-    if (!['interlocutor', 'examiner', 'partner', 'student'].includes(line.speaker)) {
-      bad(`history[${i}].speaker must be interlocutor, partner or student`);
-    }
-    if (typeof line.text !== 'string' || !line.text.trim() || line.text.length > 2000) {
-      bad(`history[${i}].text must be a non-empty string of at most 2000 chars`);
-    }
-    if (line.part !== undefined && ![1, 2, 3].includes(line.part)) {
-      bad(`history[${i}].part must be 1, 2 or 3`);
-    }
-  }
-}
-
 // POST /api/mark/assessor: Encik Hafiz — analytic bands with evidence.
 api.post('/mark/assessor', async (req, res, next) => {
   try {
     const { history } = req.body ?? {};
-    validateMarkHistory(history);
-    const messages = assessorMessages({ history, rubric });
+    const cleaned = validateMarkHistory(history);
+    const messages = assessorMessages({ history: cleaned, rubric });
 
     // 3 independent runs in parallel (temperature 0.2), median per criterion.
     const runOnce = async () => {
@@ -561,7 +545,7 @@ api.post('/mark/assessor', async (req, res, next) => {
       throw err;
     }
 
-    const ownWords = studentText(history);
+    const ownWords = studentText(cleaned);
 
     // Bands ALWAYS come from the 3-run medians (clamped 0-6, out-of-range
     // runs ignored; 2 valid runs -> the lower). A bad quote never touches
@@ -614,8 +598,8 @@ api.post('/mark/assessor', async (req, res, next) => {
 api.post('/mark/interlocutor', async (req, res, next) => {
   try {
     const { history } = req.body ?? {};
-    validateMarkHistory(history);
-    const messages = interlocutorMarkMessages({ history, rubric });
+    const cleaned = validateMarkHistory(history);
+    const messages = interlocutorMarkMessages({ history: cleaned, rubric });
 
     const runOnce = async () => {
       const { text } = await ilmuService.chat(ilmu.chatMark, messages, {

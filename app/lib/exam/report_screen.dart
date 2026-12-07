@@ -193,9 +193,22 @@ class _ReportScreenState extends State<ReportScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('Marking is unavailable right now.', style: LisanTheme.heading(size: 18)),
+                  Text(
+                    _error != null && _error!.contains('no_answers')
+                        ? "You didn't answer any questions, so there's nothing to mark yet."
+                        : 'Marking is unavailable right now.',
+                    textAlign: TextAlign.center,
+                    style: LisanTheme.heading(size: 18),
+                  ),
                   const SizedBox(height: 8),
-                  Text(_error ?? '', style: LisanTheme.body(size: 12, color: LisanTheme.muted)),
+                  // The backend's reason in small grey under the friendly
+                  // text (omitted for no_answers — the friendly line says it).
+                  if (_error != null && !_error!.contains('no_answers'))
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: LisanTheme.body(size: 11, color: LisanTheme.muted),
+                    ),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     style: LisanTheme.primaryOnLight(),

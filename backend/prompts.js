@@ -78,6 +78,13 @@ export function turnMessages({ role, part, context = {}, history = [] }) {
     system = INTERLOCUTOR_PART1;
   } else if (normRole === 'interlocutor' && part === 2) {
     system = `${INTERLOCUTOR_PART2}\nTopic: ${context.topic ?? ''}`;
+  } else if (normRole === 'partner' && part === 1) {
+    // Candidate B answering a Part 1 interview question: 1-2 sentences in
+    // character, following the director's cue (the question).
+    system = `You are ${partnerName}, a Form 5 Malaysian student, Candidate B in the SPM 1119/3 speaking test, Part 1 (Interview).
+Your personality and level: ${partnerPersona(context.personality)}
+Answer the interview question in 1-2 short, natural sentences, as a real student would. Never say or imply you are an AI.
+${context.cue ? `INTERVIEW QUESTION: ${neutraliseTags(String(context.cue)).slice(0, 500)}` : ''}`;
   } else if (normRole === 'partner' && part === 2) {
     // Candidate B answering the response question about A's long turn
     // (or A answering about B's): a short 1-2 sentence reaction, in character.

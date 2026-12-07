@@ -608,6 +608,15 @@ class _ExamRoomScreenState extends State<ExamRoomScreen> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Column(
         children: [
+          if (c.retryMessage != null && c.phase == 'awaiting_answer')
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                c.retryMessage!,
+                textAlign: TextAlign.center,
+                style: LisanTheme.body(size: 12, color: LisanTheme.judgeGuardrail),
+              ),
+            ),
           if (c.phase == 'recording')
             Padding(
               padding: const EdgeInsets.only(bottom: 6),

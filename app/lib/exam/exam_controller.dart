@@ -195,10 +195,22 @@ class ExamController extends ChangeNotifier {
       await _sayInterlocutor(_p1ToB); // B's first question
     }
     await _sayInterlocutor(question);
-    // B answers (Dex not consulted): 1-2 lines in character.
-    await _sayPartnerFixed(null);
+    // B answers (Dex not consulted): an AI answer in character.
+    await _sayPartnerAnswerP1(question);
     qIndex++;
     await _askNextP1Question();
+  }
+
+  /// Candidate B answers a Part 1 interview question: /api/turn with the
+  /// question as the cue, in the chosen personality; a stock fallback that
+  /// fits an interview answer.
+  Future<void> _sayPartnerAnswerP1(String question) async {
+    await _sayPartnerTurn(
+      part: 1,
+      cue: 'Answer this interview question as Candidate B, in character, '
+          'in 1-2 sentences: $question',
+      fallback: "I'm not sure, but I think it depends on the situation.",
+    );
   }
 
   Future<void> _finishPart1() async {
@@ -637,9 +649,14 @@ class ExamController extends ChangeNotifier {
   }
 
   /// The partner answers a response/decision question about a talk: a
-  /// short 1-2 sentence reaction in character.
+  /// short 1-2 sentence reaction in character (the last interlocutor
+  /// question is in the history the model sees).
   Future<void> _sayPartnerAnswerCard() async {
-    await _sayPartnerTurn(part: 2, partnerTask: 'answer_card');
+    await _sayPartnerTurn(
+      part: 2,
+      partnerTask: 'answer_card',
+      fallback: 'I think my partner made some good points about that.',
+    );
   }
 
   /// B concludes the decision phase: an AI line based on the actual
@@ -789,6 +806,25 @@ class ExamController extends ChangeNotifier {
     }
     lastFluency = result.fluency;
     _recordFluency(result.fluency);
+
+    // Empty/whisper-empty transcript: don't record it, don't advance —
+    // ask the student to try again.
+    if (result.text.trim().isEmpty) {
+      if (_timeUp) {
+        // Time up with no words: keep the transcript honest.
+        transcript.add(ExamLine('student', part, '(no answer)'));
+        phase = 'speaking';
+        notifyListeners();
+        await _endCurrentPart();
+        return;
+      }
+      phase = 'awaiting_answer';
+      _retryMessage = 'Sorry, I didn\'t catch that. Try again or type your answer.';
+      notifyListeners();
+      return;
+    }
+    _retryMessage = null;
+
     // studentAnswered consults Dex only when time remains; on time-up the
     // part ends directly instead.
     if (_timeUp) {
@@ -800,6 +836,10 @@ class ExamController extends ChangeNotifier {
     }
     await studentAnswered(result.text);
   }
+
+  /// Shown under the answer controls when a transcription came back empty.
+  String? _retryMessage;
+  String? get retryMessage => _retryMessage;
 
   Fluency? lastFluency;
 
